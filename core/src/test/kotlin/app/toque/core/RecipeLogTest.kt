@@ -103,6 +103,8 @@ class RecipeLogTest {
         assertFalse((client.pollLink(link) as RlLinkState.Closed).expired)
         answer = { RlResponse(410, """{"erreur":"expire"}""") }
         assertTrue((client.pollLink(link) as RlLinkState.Closed).expired)
+        answer = { RlResponse(404, """{"erreur":"inconnu"}""") }
+        assertTrue((client.pollLink(link) as RlLinkState.Closed).expired)
 
         answer = { linkAnswer("https://evil.cc/relier") }
         try { client.startLink("a", "b", "c"); fail() } catch (e: RlException) { assertEquals("site", e.error) }
@@ -120,6 +122,9 @@ class RecipeLogTest {
         assertEquals("module", error(403, """{"erreur":"module"}""").error)
         assertTrue(error(403, """{"erreur":"droit","droit":"ecrire"}""").message!!.contains("ecrire"))
         assertEquals(30, error(429, "{}", mapOf("retry-after" to "30")).retryAfterS)
+        assertFalse(error(403, """{"erreur":"lecture_seule"}""").message!!.contains("?"))
+        assertTrue(error(413, "").message!!.contains("trop longue"))
+        error(503, "<html>", mapOf("retry-after" to "120")).let { assertEquals(120, it.retryAfterS); assertTrue(it.message!!.contains("maintenance")) }
         assertEquals("redirection", error(302, "", mapOf("location" to "https://evil.cc")).error)
         assertEquals("illisible", error(200, "<html>").error)
         answer = { throw java.net.ConnectException() }
@@ -228,6 +233,13 @@ class RecipeLogTest {
         assertEquals(2, store.drafts().size)
         store.removeDraft("812")
         assertEquals(1, store.drafts().size)
+    }
+
+    @Test fun onlyTheFormCountsAsAConflict() {
+        val photo = Json.parse(rice.replace("\"version\":7", "\"version\":8").replace("\"hasImage\":false", "\"hasImage\":true").replace("uniquement", "seulement")).obj()
+        assertTrue(RlRecipes.sameForm(riceMap, photo))
+        assertFalse(RlRecipes.sameForm(riceMap, Json.parse(rice.replace("\"seconds\":480", "\"seconds\":500")).obj()))
+        assertFalse(RlRecipes.sameForm(riceMap, Json.parse(rice.replace("120 g Riz rond", "130 g Riz rond")).obj()))
     }
 
     @Test fun draftProblems() {

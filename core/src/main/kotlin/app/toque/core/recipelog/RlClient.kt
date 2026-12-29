@@ -153,7 +153,8 @@ class RlClient(private val site: RlSite, private val key: String, private val tr
             else -> throw unreadable()
         }
     } catch (e: RlException) {
-        if (e.code != 410) throw e
+        // Le site ne connaît plus ce code (404) : c'est un code périmé, il faut recommencer.
+        if (e.code != 410 && !(e.code == 404 && e.error == "inconnu")) throw e
         RlLinkState.Closed(expired = e.error != "refuse")
     }
 
@@ -250,7 +251,10 @@ class RlClient(private val site: RlSite, private val key: String, private val tr
             val message = when {
                 r.code == 401 -> tr("La clé du robot a été coupée dans RecipeLog. Reliez-le de nouveau.")
                 r.code == 403 && error == "module" -> tr("Le module CookLog est éteint dans RecipeLog.")
+                r.code == 403 && error == "lecture_seule" -> tr("RecipeLog est en lecture seule pour le moment : rien ne peut y être enregistré.")
                 r.code == 403 -> tr("Ce robot n'a pas ce droit dans RecipeLog : %s.", m.str("droit") ?: "?")
+                r.code == 413 -> tr("Recette trop longue pour RecipeLog.")
+                r.code == 503 -> tr("RecipeLog est en maintenance pour le moment.")
                 r.code == 429 -> tr("Trop de demandes : nouvel essai un peu plus tard.")
                 else -> m.str("message")?.take(200)?.ifBlank { null } ?: tr("réponse %d du serveur", r.code)
             }

@@ -494,12 +494,19 @@ class CapturesRecipeLog : Captures() {
         org.junit.Assert.assertNull(link.store.draft("812"))
         org.junit.Assert.assertEquals(3, a.app.recipes.get("rl-812")!!.steps[1].machine!!.speed)
 
+        // Photo ajoutée ailleurs : la version monte, mais il n'y a rien à choisir et la photo reste.
+        val before = app.toque.core.recipelog.RlRecipes.draft(link.store.get("812")!!)
+        site.recipes[812] = site.recipes[812]!!.replaceFirst("\"version\":9", "\"version\":10,\"hasImage\":true")
+        val saved = link.save(before.copy(title = "Riz au lait"))
+        org.junit.Assert.assertTrue(saved is app.toque.recipes.RecipeLogLink.Saved.Done)
+        org.junit.Assert.assertEquals(11, site.version(812))
+
         // ---- créer
         a.open(app.toque.ui.Section.RECIPELOG)
         push(a, app.toque.ui.screens.RecipeEditScreen(a, app.toque.core.recipelog.RlDraft()))
         edit = a.current as app.toque.ui.screens.RecipeEditScreen
         call(edit, "save")
-        org.junit.Assert.assertEquals("pas de nom", 2, site.bodies.size)
+        org.junit.Assert.assertEquals("pas de nom", 4, site.bodies.size)
         (field(edit, "name") as android.widget.EditText).setText("Crème anglaise")
         (field(edit, "ingredients") as android.widget.EditText).setText("500 g lait\n6 jaunes d'œufs")
         shot(a, "rl-14-nouvelle")

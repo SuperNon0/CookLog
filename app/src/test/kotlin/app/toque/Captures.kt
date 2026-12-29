@@ -57,8 +57,9 @@ abstract class Captures {
         ShadowLooper.idleMainLooper()
     }
 
-    protected fun shot(a: MainActivity, name: String, frames: Int = 40) {
+    protected fun shot(a: MainActivity, name: String, frames: Int = 40, logo: (() -> View)? = null) {
         idle(400)
+        logo?.invoke()?.visibility = View.VISIBLE
         val root: View = a.window.decorView.rootView
         val w = 1280
         val h = 800
@@ -71,9 +72,20 @@ abstract class Captures {
             root.draw(Canvas(bmp))
             ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
         }
+        // Robolectric coupe les animations sans fin après deux tours : vérifier que la boucle est lancée,
+        // puis dessiner l'instant où le logo est entier.
+        if (logo != null) {
+            val v = premierLogo(logo())!!
+            fun champ(nom: String) = v.javaClass.getDeclaredField(nom).apply { isAccessible = true }
+            org.junit.Assert.assertNotNull("le logo s'anime", champ("anim").get(v))
+            champ("t").setFloat(v, 0.735f)
+        }
         root.draw(Canvas(bmp))
         FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    private fun premierLogo(v: View): app.toque.ui.LogoView? = v as? app.toque.ui.LogoView
+        ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { premierLogo(g.getChildAt(it)) } }
 
     protected fun ready(weight: Int = 0, temp: Int = 0) = Snapshot(
         link = LinkState.READY, transportName = "Démo", transportUp = true, hasSample = true,
@@ -603,9 +615,10 @@ class CapturesStyle : Captures() {
         a.app.machine.preview(ready())
         a.open(app.toque.ui.Section.RECIPES)
         val recettes = a.current!!
-        (champ(recettes, "attente").get(recettes) as View).visibility = View.VISIBLE
-        (champ(recettes, "empty").get(recettes) as View).visibility = View.GONE
-        shot(a, "$theme-style-1-chargement", frames = 110)
+        shot(a, "$theme-style-1-chargement") {
+            (champ(recettes, "empty").get(recettes) as View).visibility = View.GONE
+            champ(recettes, "attente").get(recettes) as View
+        }
         samples(a)
 
         a.open(app.toque.ui.Section.SETTINGS)
@@ -616,7 +629,10 @@ class CapturesStyle : Captures() {
             val pages = champ(r, "pages").get(r) as List<*>
             champ(r, "page").set(r, pages.indexOfFirst { p -> champ(p!!, "title").get(p) == page })
             r.javaClass.getDeclaredMethod("renderMenu").apply { isAccessible = true }.invoke(r)
-            shot(a, "$theme-style-$nom", frames = 110)
+            if (nom == "2-synchro") {
+                (champ(r, "syncText").get(r) as android.widget.TextView).text = app.toque.core.i18n.tr("Synchronisation en cours… (quelques minutes)")
+                shot(a, "$theme-style-$nom") { champ(r, "syncLogo").get(r) as View }
+            } else shot(a, "$theme-style-$nom")
         }
         // La synchro ne s'anime pas pendant une cuisson.
         val logo = champ(r, "syncLogo").get(r) as View

@@ -125,14 +125,13 @@ object Anim {
 
     /** Un nombre compte jusqu'à sa valeur. Jamais pour un poids ou une température en direct : la vraie valeur, tout de suite. */
     fun compter(t: TextView, vers: Int, de: Int = 0, ecrire: (Int) -> String = { String.format(I18n.locale, "%,d", it) }) {
-        (t.getTag(TOUR) as? ValueAnimator)?.cancel()
+        (t.tag as? ValueAnimator)?.cancel()
         val a = ValueAnimator.ofFloat(0f, 1f).setDuration(1100)
         a.interpolator = TimeInterpolator { x -> val r = 1 - x; 1 - r * r * r * r }
         a.addUpdateListener { t.text = ecrire(Math.round(de + (vers - de) * (it.animatedValue as Float))) }
-        t.setTag(TOUR, a)
+        t.tag = a
         a.start()
     }
 
-    private const val TOUR = android.R.id.progress
     internal const val TAU = (2 * PI).toFloat()
 }

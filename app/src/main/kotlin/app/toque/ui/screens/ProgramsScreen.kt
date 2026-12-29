@@ -66,14 +66,14 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
             card.setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(18))
             Ui.lift(card)
             p.card = card
-            val top = Ui.horizontal(c, Gravity.TOP)
+            val top = Ui.horizontal(c)
             top.addView(Ui.badge(c, p.icon, Ui.ACCENT, Ui.ACCENT_SOFT, 52))
-            top.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
+            // Titre à côté de l'icône : la carte vapeur garde son bouton entier même avec le bandeau de cuisson.
+            top.addView(Ui.title(c, p.name, 26f), LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = Ui.u(14) })
             // La consigne d'eau de la vapeur reste écrite ; les autres explications sont dans la bulle.
             if (p.icon != Icon.Kind.STEAM) top.addView(Aide.bouton(c, p.text))
             card.addView(top)
-            card.addView(Ui.title(c, p.name, 26f), Ui.lp(t = 12))
-            if (p.icon == Icon.Kind.STEAM) card.addView(Ui.text(c, p.text, 14.5f, Ui.TEXT2).apply { setLineSpacing(0f, 1.18f) }, Ui.lp(t = 4))
+            if (p.icon == Icon.Kind.STEAM) card.addView(Ui.text(c, p.text, 14.5f, Ui.TEXT2).apply { setLineSpacing(0f, 1.18f) }, Ui.lp(t = 10))
             if (p.icon == Icon.Kind.STEAM) {
                 // Eau dans le bol : au moins 500 g pour la vapeur.
                 val w = Ui.vertical(c)

@@ -15,6 +15,7 @@ import app.toque.core.recipes.Scaling
 import app.toque.core.recipes.Step
 import app.toque.core.recipes.Weighing
 import app.toque.recipes.Reviews
+import app.toque.ui.Anim
 import app.toque.ui.Icon
 import app.toque.ui.ImageLoader
 import app.toque.ui.MainActivity
@@ -347,6 +348,7 @@ class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
         val now = !a.app.recipes.isFavorite(recipe.id)
         a.app.recipes.setFavorite(recipe.id, now)
         refreshFavorite()
+        if (now) Ui.buttonIcon(favButton)?.let { Anim.gonfler(it) }
         a.toast(if (now) tr("Ajoutée aux favoris") else tr("Retirée des favoris"))
     }
 

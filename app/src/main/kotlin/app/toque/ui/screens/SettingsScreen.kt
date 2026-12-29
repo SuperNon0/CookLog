@@ -26,8 +26,10 @@ import app.toque.recipes.FileImport
 import app.toque.recipes.LidlSync
 import app.toque.recipes.OnlineSync
 import app.toque.recipes.WebEditor
+import app.toque.ui.Aide
 import app.toque.ui.Icon
 import app.toque.ui.Qr
+import app.toque.ui.LogoView
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
 import app.toque.ui.Section
@@ -62,6 +64,8 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     private val updater by lazy { Updater(a) }
     private lateinit var updText: TextView
     private lateinit var updButtons: LinearLayout
+    private lateinit var updLogo: LogoView
+    private lateinit var syncLogo: LogoView
     private var upd = Upd.IDLE
     private var release: Release? = null
     private var updMessage = ""
@@ -79,7 +83,8 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
 
         // ---- Affichage
         val display = section(tr("Affichage et sons"), Icon.Kind.SLIDERS)
-        display.addView(Ui.label(c, tr("Thème"), Ui.TEXT2, 12f), Ui.lp(t = 2, b = 8))
+        display.addView(Aide.avec(c, Ui.label(c, tr("Thème"), Ui.TEXT2, 12f),
+            tr("Clair et chaleureux pour la journée, sombre et raffiné le soir. En automatique, l'appli passe au clair à 7 h et au sombre à 20 h.")))
         val themes = listOf(Ui.Theme.LIGHT, Ui.Theme.DARK, Ui.Theme.AUTO)
         val current = Ui.Theme.of(a.prefs.theme)
         display.addView(Ui.segmented(c, listOf(null to tr("Clair"), null to tr("Sombre"), Icon.Kind.CLOCK to tr("Automatique")),
@@ -90,8 +95,6 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
                 a.applyTheme()
             }
         }, Ui.lp(Ui.WRAP, Ui.WRAP))
-        display.addView(Ui.text(c, tr("Clair et chaleureux pour la journée, sombre et raffiné le soir. En automatique, l'appli passe au clair à 7 h et au sombre à 20 h."),
-            15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 10))
         // Couleur (les 5 d'Encre, comme sur les sites)
         display.addView(Ui.label(c, tr("Couleur"), Ui.TEXT2, 12f), Ui.lp(t = 22, b = 8))
         val couleurs = Ui.horizontal(c)
@@ -122,21 +125,18 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             a.applyLanguage()
         }, Ui.lp(Ui.MATCH, Ui.u(54)))
         // Mise en veille de l'écran
-        display.addView(Ui.label(c, tr("Mise en veille de l'écran"), Ui.TEXT2, 12f), Ui.lp(t = 24, b = 8))
+        display.addView(Aide.avec(c, Ui.label(c, tr("Mise en veille de l'écran"), Ui.TEXT2, 12f),
+            tr("Sans cuisson en cours, l'écran s'éteint après ce délai. Touchez l'écran ou tournez la molette pour le rallumer.")), Ui.lp(t = 14))
         val sleepChoices = listOf(0, 2, 5, 10, 30)
         val sleepNow = sleepChoices.indexOf(a.prefs.screenSleepMin).let { if (it < 0) 2 else it }
         display.addView(Ui.segmented(c, sleepChoices.map { m -> null to (if (m == 0) tr("Jamais") else tr("%d min", m)) },
             sleepNow, 44) { i -> a.prefs.screenSleepMin = sleepChoices[i] }, Ui.lp(Ui.WRAP, Ui.WRAP))
-        display.addView(Ui.text(c, tr("Sans cuisson en cours, l'écran s'éteint après ce délai. Touchez l'écran ou tournez la molette pour le rallumer."),
-            15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 10))
         // Anneau de la molette
         display.addView(Ui.label(c, tr("Molette"), Ui.TEXT2, 12f), Ui.lp(t = 24, b = 4))
-        display.addView(toggle(tr("Couleurs sur la molette"), a.prefs.knobColours) {
+        display.addView(Aide.avec(c, toggle(tr("Couleurs sur la molette"), a.prefs.knobColours) {
             a.prefs.knobColours = it
             a.refreshKnob()
-        }, Ui.lp(t = 6))
-        display.addView(Ui.text(c, tr("Rouge : un problème. Orange : en pause. Vert : à vous de jouer. Cyan : en cours."),
-            15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 8))
+        }, tr("Rouge : un problème. Orange : en pause. Vert : à vous de jouer. Cyan : en cours."), large = true))
         display.addView(Ui.label(c, tr("Molette pendant la veille"), Ui.TEXT2, 12f), Ui.lp(t = 16, b = 8))
         val knobModes = listOf("normal", "veilleuse", "eteint")
         display.addView(Ui.segmented(c, listOf(null to tr("Normale"), null to tr("Veilleuse"), null to tr("Éteinte")),
@@ -146,13 +146,13 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         display.addView(toggle(tr("Sons"), a.prefs.sound) { a.prefs.sound = it }, Ui.lp(t = 6))
         display.addView(toggle(tr("Son des touches"), a.prefs.keySound) { a.prefs.keySound = it }, Ui.lp(t = 12))
         display.addView(volumeRow(), Ui.lp(t = 12))
-        val soundsText = Ui.text(c, soundsInfo(a.sounds.custom.size), 15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.15f) }
-        display.addView(soundsText, Ui.lp(t = 12))
-        display.addView(Ui.button(c, tr("Recharger les sons"), height = 48, textSize = 16f) {
+        val reload = Ui.horizontal(c)
+        reload.addView(Ui.button(c, tr("Recharger les sons"), height = 48, textSize = 16f) {
             a.sounds.load()
-            soundsText.text = soundsInfo(a.sounds.custom.size)
             a.toast(if (a.sounds.custom.isEmpty()) tr("Sons de l'appli") else tr("Sons personnels : %d").format(a.sounds.custom.size), Ui.OK)
-        }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 10))
+        })
+        reload.addView(Aide.bouton(c) { soundsInfo(a.sounds.custom.size) }, LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { leftMargin = Ui.u(4) })
+        display.addView(reload, Ui.lp(t = 12))
 
         // ---- Machine
         val machine = section(tr("Machine"), Icon.Kind.POT)
@@ -174,10 +174,8 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         renderModes()
 
         // ---- Home Assistant
-        val ha = section(tr("Home Assistant"), Icon.Kind.HOME)
-        ha.addView(Ui.text(c, tr("Envoie l'état du robot à Home Assistant en MQTT : état, programme, température, vitesse, poids, temps restant, couvercle, alerte. " +
-            "Les capteurs apparaissent tout seuls (découverte MQTT). Lecture seule : rien ne peut démarrer le robot à distance."),
-            15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(b = 10))
+        val ha = section(tr("Home Assistant"), Icon.Kind.HOME,
+            tr("Envoie l'état du robot à Home Assistant en MQTT : état, programme, température, vitesse, poids, temps restant, couvercle, alerte. " + "Les capteurs apparaissent tout seuls (découverte MQTT). Lecture seule : rien ne peut démarrer le robot à distance."))
         var mqttOn = a.prefs.mqttEnabled
         ha.addView(toggle(tr("Envoyer l'état en MQTT"), mqttOn) { mqttOn = it })
         val mqttRow = Ui.horizontal(c)
@@ -218,15 +216,12 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         })
         bowlText = Ui.text(c, "", 15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }
         safety.addView(bowlText, Ui.lp(t = 6))
-        safety.addView(toggle(tr("Montée progressive de la vitesse si le contenu est chaud"), a.prefs.hotRamp) { on ->
+        safety.addView(Aide.avec(c, toggle(tr("Montée progressive de la vitesse si le contenu est chaud"), a.prefs.hotRamp) { on ->
             a.prefs.hotRamp = on
             a.machine.reconfigure { a.refusal(it) }
-        }, Ui.lp(t = 10))
-        safety.addView(Ui.text(c, tr("À partir de 60 °C, la lame atteint sa vitesse en 2 à 3 secondes pour éviter les projections. À froid, elle y va directement."),
-            15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 6))
-        safety.addView(toggle(tr("Enchaîner les étapes machine des recettes"), a.prefs.chainSteps) { a.prefs.chainSteps = it }, Ui.lp(t = 10))
-        safety.addView(Ui.text(c, tr("Les réglages qui se suivent sans geste à faire entre eux partent ensemble d'un seul appui sur Lancer : la lame passe directement à la vitesse et à la température suivantes."),
-            15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 6))
+        }, tr("À partir de 60 °C, la lame atteint sa vitesse en 2 à 3 secondes pour éviter les projections. À froid, elle y va directement."), large = true), Ui.lp(t = 10))
+        safety.addView(Aide.avec(c, toggle(tr("Enchaîner les étapes machine des recettes"), a.prefs.chainSteps) { a.prefs.chainSteps = it },
+            tr("Les réglages qui se suivent sans geste à faire entre eux partent ensemble d'un seul appui sur Lancer : la lame passe directement à la vitesse et à la température suivantes."), large = true), Ui.lp(t = 10))
 
         // ---- Date et heure
         val time = section(tr("Date et heure"), Icon.Kind.CLOCK)
@@ -244,27 +239,26 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         refreshTime()
 
         // ---- Recettes Lidl
-        val lidl = section(tr("Recettes Lidl"), Icon.Kind.SYNC)
-        lidl.addView(Ui.text(c, tr("CookLog télécharge lui-même les recettes officielles du %s sur monsieur-cuisine.com (sans compte).", a.prefs.activeRobot.label),
-            16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) })
+        val lidl = section(tr("Recettes Lidl"), Icon.Kind.SYNC,
+            tr("CookLog télécharge lui-même les recettes officielles du %s sur monsieur-cuisine.com (sans compte).", a.prefs.activeRobot.label))
         syncText = Ui.text(c, "", 16f, Ui.TEXT)
-        lidl.addView(syncText, Ui.lp(t = 10))
+        syncLogo = LogoView(c, boucle = true)
+        lidl.addView(attente(syncLogo, syncText), Ui.lp(t = 4))
         val b1 = Ui.horizontal(c)
         b1.addView(Ui.button(c, tr("Synchroniser"), Ui.Style.PRIMARY, Icon.Kind.SYNC, height = 58) { sync(online = true) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
         lidl.addView(b1, Ui.lp(t = 12))
-        lidl.addView(Ui.text(c, tr("Autre source : les recettes déjà présentes dans l'appli d'origine du robot (remplacent celles du site)."),
-            14f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 12))
         val b2 = Ui.horizontal(c)
         b2.addView(Ui.button(c, tr("Importer de l'appli d'origine"), Ui.Style.SECONDARY, height = 52) { sync(online = false) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
         b2.addView(Ui.button(c, tr("Ouvrir l'appli d'origine"), Ui.Style.GHOST, Icon.Kind.LINK, height = 52) { a.openVendorApp() })
-        lidl.addView(b2, Ui.lp(t = 6))
+        b2.addView(Aide.bouton(c, tr("Autre source : les recettes déjà présentes dans l'appli d'origine du robot (remplacent celles du site).")),
+            LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { leftMargin = Ui.u(4) })
+        lidl.addView(b2, Ui.lp(t = 12))
         lidl.addView(toggle(tr("Synchro automatique chaque nuit"), a.prefs.autoSync) { a.prefs.autoSync = it }, Ui.lp(t = 10))
 
         // ---- Recettes d'autres robots
-        val other = section(tr("Recettes d'autres robots"), Icon.Kind.SYNC)
+        val other = section(tr("Recettes d'autres robots"), Icon.Kind.SYNC,
+            tr("Vos propres recettes écrites pour un autre robot (fichier JSON, réglages du type « 10 s/vitesse 5 ») ou au format CookLog déposées dans %s sont converties pour le Monsieur Cuisine Smart : vitesses, températures, Varoma en vapeur, pétrin en malaxage. Les réglages modifiés sont à vérifier avant de lancer.", "Android/data/${c.packageName}/files/import/"))
         val imp = FileImport(a, a.app.recipes, a.app.log)
-        other.addView(Ui.text(c, tr("Vos propres recettes écrites pour un autre robot (fichier JSON, réglages du type « 10 s/vitesse 5 ») ou au format CookLog déposées dans %s sont converties pour le Monsieur Cuisine Smart : vitesses, températures, Varoma en vapeur, pétrin en malaxage. Les réglages modifiés sont à vérifier avant de lancer.",
-            "Android/data/${c.packageName}/files/import/"), 15f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) })
         val importText = Ui.text(c, "", 16f, Ui.TEXT)
         fun paintImport() {
             val n = imp.pending().size
@@ -275,12 +269,15 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             }
         }
         paintImport()
-        other.addView(importText, Ui.lp(t = 10))
+        val importLogo = LogoView(c, boucle = true).apply { visibility = if (FileImport.isRunning) View.VISIBLE else View.GONE }
+        other.addView(attente(importLogo, importText), Ui.lp(t = 4))
         other.addView(Ui.button(c, tr("Importer les recettes"), Ui.Style.SECONDARY, Icon.Kind.SYNC, height = 52) {
             importText.text = tr("Import en cours… (une à deux minutes)")
+            importLogo.visibility = if (a.snapshot.busy) View.GONE else View.VISIBLE
             Thread {
                 val r = imp.run()
                 view.post {
+                    importLogo.visibility = View.GONE
                     paintImport()
                     a.toast(r.message, if (r.bad == 0) Ui.OK else Ui.WARN)
                 }
@@ -288,9 +285,8 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 10))
 
         // ---- Éditeur de recettes web
-        val editor = section(tr("Éditeur de recettes"), Icon.Kind.BOOK)
-        editor.addView(Ui.text(c, tr("Écrivez vos recettes depuis un ordinateur, une tablette ou un téléphone sur le même réseau Wi-Fi : ouvrez l'adresse ci-dessous dans un navigateur et saisissez le code. Les recettes enregistrées arrivent dans l'appli, converties pour le Monsieur Cuisine Smart."),
-            15f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) })
+        val editor = section(tr("Éditeur de recettes"), Icon.Kind.BOOK,
+            tr("Écrivez vos recettes depuis un ordinateur, une tablette ou un téléphone sur le même réseau Wi-Fi : ouvrez l'adresse ci-dessous dans un navigateur et saisissez le code. Les recettes enregistrées arrivent dans l'appli, converties pour le Monsieur Cuisine Smart."))
         val editorText = Ui.text(c, "", 17f, Ui.TEXT).apply { setLineSpacing(0f, 1.2f) }
         val editorKey = Ui.text(c, "", 34f, Ui.ACCENT).apply { typeface = android.graphics.Typeface.MONOSPACE; letterSpacing = 0.08f }
         val editorQr = android.widget.ImageView(c).apply { visibility = View.GONE }
@@ -335,16 +331,15 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         // ---- Mises à jour
         val updates = section(tr("Mises à jour"), Icon.Kind.INFO)
         updText = Ui.text(c, "", 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }
-        updates.addView(updText)
+        updLogo = LogoView(c, boucle = true)
+        updates.addView(attente(updLogo, updText))
         updButtons = Ui.horizontal(c)
         updates.addView(updButtons, Ui.lp(t = 12))
-        updates.addView(toggle(tr("Recevoir les bêtas"), a.prefs.betaUpdates) { on ->
+        updates.addView(Aide.avec(c, toggle(tr("Recevoir les bêtas"), a.prefs.betaUpdates) { on ->
             a.prefs.betaUpdates = on
             a.prefs.lastUpdateCheck = 0L
             if (upd != Upd.DOWNLOADING && upd != Upd.INSTALLING) { release = null; upd = Upd.IDLE; renderUpdate() }
-        }, Ui.lp(t = 18))
-        updates.addView(Ui.text(c, tr("Versions de test, publiées avant les versions publiques. Elles peuvent contenir des erreurs : à réserver aux essais."),
-            15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 6))
+        }, tr("Versions de test, publiées avant les versions publiques. Elles peuvent contenir des erreurs : à réserver aux essais."), large = true), Ui.lp(t = 14))
         Updater.onInstallError = { msg -> updateFailed(msg) }
         renderUpdate()
 
@@ -364,15 +359,32 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     }
 
     /** Une page de réglages : une entrée dans le menu de gauche, son contenu à droite. */
-    private fun section(title: String, icon: Icon.Kind): LinearLayout {
+    private fun section(title: String, icon: Icon.Kind, aide: String = ""): LinearLayout {
         val content = Ui.vertical(c)
         content.setPadding(Ui.u(24), Ui.u(20), Ui.u(24), Ui.u(24))
         val head = Ui.horizontal(c)
         head.addView(Ui.badge(c, icon, Ui.ACCENT, Ui.ACCENT_SOFT, 40), LinearLayout.LayoutParams(Ui.u(40), Ui.u(40)).apply { rightMargin = Ui.u(12) })
         head.addView(Ui.title(c, title, 24f))
+        if (aide.isNotEmpty()) head.addView(Aide.bouton(c, aide), LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { leftMargin = Ui.u(4) })
         content.addView(head, Ui.lp(b = 14))
         pages += Page(title, icon, content)
         return content
+    }
+
+    /** Un état, avec le logo qui se dessine à côté tant qu'on attend. */
+    private fun attente(logo: LogoView, texte: TextView): LinearLayout {
+        val row = Ui.horizontal(c)
+        row.addView(logo, LinearLayout.LayoutParams(Ui.u(72), Ui.u(72)).apply { rightMargin = Ui.u(16) })
+        row.addView(texte, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        return row
+    }
+
+    /** Le logo s'anime pendant une synchro ou une mise à jour, jamais pendant une cuisson. */
+    private fun refreshLogos() {
+        val libre = !a.snapshot.busy
+        syncLogo.visibility = if (syncing && libre) View.VISIBLE else View.GONE
+        val charge = upd == Upd.CHECKING || upd == Upd.DOWNLOADING || upd == Upd.INSTALLING
+        updLogo.visibility = if (charge && libre) View.VISIBLE else View.GONE
     }
 
     private fun renderMenu() {
@@ -607,12 +619,14 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             return
         }
         syncing = true
+        refreshLogos()
         syncText.text = tr("Synchronisation en cours… (quelques minutes)")
         Thread {
             val r = if (online) OnlineSync(a, a.prefs, a.app.recipes, a.app.log).sync { msg -> view.post { syncText.text = msg } }
             else LidlSync(a, a.prefs, a.app.recipes, a.app.log).importNow { msg -> view.post { syncText.text = msg } }
             view.post {
                 syncing = false
+                refreshLogos()
                 refreshSync()
                 a.toast(r.message, if (r.ok) Ui.OK else Ui.WARN)
             }
@@ -669,6 +683,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             Upd.INSTALLING -> tr("Installation de la version %s… Le robot va redémarrer tout seul, puis CookLog se rouvre.", label(r))
             Upd.ERROR -> installed + "\n" + updMessage
         }
+        refreshLogos()
         updButtons.removeAllViews()
         when (upd) {
             Upd.IDLE, Upd.UP_TO_DATE, Upd.ERROR ->
@@ -777,6 +792,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     }
 
     override fun onSnapshot(s: Snapshot) {
+        refreshLogos()
         bowlText.text = if (s.hasSample) tr("Capteur du bol en ce moment : %s. Vérifiez qu'il change quand vous retirez le bol avant d'activer cette option.",
             if (s.bowlDetected) tr("bol détecté") else tr("bol NON détecté")) else tr("Base non connectée")
     }

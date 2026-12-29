@@ -11,6 +11,8 @@ import app.toque.core.machine.JobSpec
 import app.toque.core.machine.Programs
 import app.toque.core.machine.Snapshot
 import app.toque.core.smart.SmartProgram
+import app.toque.ui.Aide
+import app.toque.ui.Anim
 import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
@@ -52,6 +54,7 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
             420, 180, 840, 30) { Programs.toast(it) },
     )
     private var selected = 0
+    private lateinit var cartes: LinearLayout
     private lateinit var turbo: HoldButton
 
     override fun build(): View {
@@ -63,9 +66,14 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
             card.setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(18))
             Ui.lift(card)
             p.card = card
-            card.addView(Ui.badge(c, p.icon, Ui.ACCENT, Ui.ACCENT_SOFT, 52))
+            val top = Ui.horizontal(c, Gravity.TOP)
+            top.addView(Ui.badge(c, p.icon, Ui.ACCENT, Ui.ACCENT_SOFT, 52))
+            top.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
+            // La consigne d'eau de la vapeur reste écrite ; les autres explications sont dans la bulle.
+            if (p.icon != Icon.Kind.STEAM) top.addView(Aide.bouton(c, p.text))
+            card.addView(top)
             card.addView(Ui.title(c, p.name, 26f), Ui.lp(t = 12))
-            card.addView(Ui.text(c, p.text, 14.5f, Ui.TEXT2).apply { setLineSpacing(0f, 1.18f) }, Ui.lp(t = 4))
+            if (p.icon == Icon.Kind.STEAM) card.addView(Ui.text(c, p.text, 14.5f, Ui.TEXT2).apply { setLineSpacing(0f, 1.18f) }, Ui.lp(t = 4))
             if (p.icon == Icon.Kind.STEAM) {
                 // Eau dans le bol : au moins 500 g pour la vapeur.
                 val w = Ui.vertical(c)
@@ -101,6 +109,7 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
             card.tap { selected = i; refresh() }
             row.addView(card, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { if (i < progs.size - 1) rightMargin = Ui.u(14) })
         }
+        cartes = row
         root.addView(row, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
 
         val bottom = Ui.horizontal(c)
@@ -151,6 +160,11 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
             refreshEnds()
             view.postDelayed(this, 15_000)
         }
+    }
+
+    override fun onOpen() {
+        view // la page est construite à la première ouverture
+        Anim.cascade(cartes)
     }
 
     override fun onShow() {

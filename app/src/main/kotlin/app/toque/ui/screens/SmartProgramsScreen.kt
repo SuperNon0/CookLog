@@ -8,6 +8,8 @@ import android.widget.TextView
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
 import app.toque.core.smart.SmartProgram
+import app.toque.ui.Aide
+import app.toque.ui.Anim
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
@@ -36,6 +38,7 @@ class SmartProgramsScreen(a: MainActivity) : Screen(a) {
 
     private val items = SmartProgram.values().map { Item(it) }
     private var selected = 0
+    private lateinit var rangees: LinearLayout
 
     override fun build(): View {
         val list = Ui.vertical(c)
@@ -46,12 +49,13 @@ class SmartProgramsScreen(a: MainActivity) : Screen(a) {
                 row = Ui.horizontal(c, Gravity.TOP)
                 list.addView(row, Ui.lp(t = if (i == 0) 0 else 14))
             }
-            row!!.addView(card(i, it), LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { if (i % 3 < 2) rightMargin = Ui.u(14) })
+            row!!.addView(card(i, it), LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { if (i % 3 < 2) rightMargin = Ui.u(14) })
         }
         // Rangée incomplète : cases vides pour garder la largeur des cartes.
         val rest = (3 - items.size % 3) % 3
         repeat(rest) { k -> row!!.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { if (k < rest - 1) rightMargin = Ui.u(14) }) }
         refresh()
+        rangees = list
         return Ui.scroll(c, list)
     }
 
@@ -65,8 +69,12 @@ class SmartProgramsScreen(a: MainActivity) : Screen(a) {
         head.addView(Ui.badge(c, if (p.heated) Icon.Kind.THERMO else Icon.Kind.BLADE, Ui.ACCENT, Ui.ACCENT_SOFT, 46),
             LinearLayout.LayoutParams(Ui.u(46), Ui.u(46)).apply { rightMargin = Ui.u(12) })
         head.addView(Ui.ellipsize(Ui.title(c, p.label, 23f)), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        // Ce qu'il faut mettre dans le bol reste écrit ; les autres explications sont dans la bulle.
+        val consigne = p == SmartProgram.EGGS || p == SmartProgram.CLEANING
+        if (!consigne) head.addView(Aide.bouton(c, p.description))
         card.addView(head)
-        card.addView(Ui.text(c, p.description, 14.5f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 8))
+        if (consigne) card.addView(Ui.text(c, p.description, 14.5f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 8))
+        card.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
 
         item.duration = stepper(card, Icon.Kind.CLOCK, p.adjustableDuration, fast = true) { d -> selected = i; bumpDuration(item, d) }
         item.finish = Ui.text(c, "", 13f, Ui.TEXT2).apply { gravity = Gravity.CENTER }
@@ -147,6 +155,11 @@ class SmartProgramsScreen(a: MainActivity) : Screen(a) {
             refreshEnds()
             view.postDelayed(this, 15_000)
         }
+    }
+
+    override fun onOpen() {
+        view // la page est construite à la première ouverture
+        Anim.cascade(rangees)
     }
 
     override fun onShow() {

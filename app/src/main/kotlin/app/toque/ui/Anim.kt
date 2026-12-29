@@ -10,6 +10,7 @@ import android.content.Context
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.animation.PathInterpolator
 import android.widget.TextView
 import app.toque.core.i18n.I18n
@@ -88,6 +89,18 @@ object Anim {
             v.translationY = Ui.uf(20f)
             v.animate().alpha(1f).translationY(0f).setStartDelay(retard + i * pas).setDuration(460).setInterpolator(DOUX).start()
         }
+    }
+
+    /** [cascade] pour une grille qui crée ses cases à l'affichage : attend qu'elles existent. */
+    fun cascadeGrille(g: ViewGroup) {
+        g.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                g.viewTreeObserver.removeOnPreDrawListener(this)
+                cascade(g)
+                return true
+            }
+        })
+        g.invalidate()
     }
 
     /** Refus, code faux, couvercle ouvert : l'élément dit « non ». */

@@ -25,8 +25,10 @@ import app.toque.core.i18n.tr
 import app.toque.core.recipes.Cookidoo
 import app.toque.core.recipes.RecipeFilter
 import app.toque.core.recipes.SearchIndex
+import app.toque.ui.Anim
 import app.toque.ui.Icon
 import app.toque.ui.ImageLoader
+import app.toque.ui.LogoView
 import app.toque.ui.MainActivity
 import app.toque.ui.RecipeCard
 import app.toque.ui.Screen
@@ -67,6 +69,9 @@ class RecipesScreen(
     private lateinit var clear: FrameLayout
     private val adapter = Adapter()
     private var unsub: (() -> Unit)? = null
+    /** La grille arrive case par case en ouvrant la page, pas au retour d'une fiche ni pendant la recherche. */
+    private var arrivee = false
+    private lateinit var attente: LinearLayout
     private val runSearch = Runnable { search() }
 
     override fun build(): View {
@@ -152,6 +157,11 @@ class RecipesScreen(
         emptyText = Ui.text(c, "", 18f, Ui.TEXT2).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.22f) }
         empty.addView(emptyText, Ui.lp(Ui.u(600), Ui.WRAP, t = 16))
         body.addView(empty, Ui.flp())
+        attente = Ui.vertical(c, Gravity.CENTER)
+        attente.addView(LogoView(c, boucle = true), LinearLayout.LayoutParams(Ui.u(96), Ui.u(96)))
+        attente.addView(Ui.text(c, tr("Chargement…"), 18f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP, t = 16))
+        attente.visibility = View.GONE
+        body.addView(attente, Ui.flp())
         root.addView(body, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         return root
     }
@@ -198,6 +208,7 @@ class RecipesScreen(
                 if (gen != generation) return@post
                 results = hits
                 adapter.notifyDataSetChanged()
+                if (arrivee && hits.isNotEmpty()) { arrivee = false; Anim.cascadeGrille(grid) }
                 refreshEmpty()
             }
         }
@@ -206,6 +217,7 @@ class RecipesScreen(
     private fun refreshEmpty() {
         val repo = a.app.recipes
         val none = repo.loaded && repo.count == 0
+        attente.visibility = if (repo.loaded) View.GONE else View.VISIBLE
         count.text = if (results.isEmpty()) "" else if (results.size == 1) tr("1 recette") else tr("%s recettes", String.format(I18n.locale, "%,d", results.size))
         empty.visibility = if (results.isEmpty() && repo.loaded) View.VISIBLE else View.GONE
         emptyText.text = when {
@@ -226,6 +238,11 @@ class RecipesScreen(
 
     override fun onHide() {
         unsub?.invoke()
+    }
+
+    /** Appelé quand la page s'ouvre depuis le menu (et non par « retour »). */
+    override fun onOpen() {
+        arrivee = true
     }
 
     override fun onKnob(delta: Int): Boolean {

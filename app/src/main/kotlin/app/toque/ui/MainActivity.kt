@@ -90,6 +90,7 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ minuteur des étapes sans le robot
     private var timerCard: View? = null
+    private var timerBadge: View? = null
     private var lastRingMs = 0L
     private var lastTimerText = ""
 
@@ -109,6 +110,7 @@ class MainActivity : Activity() {
                 if (t.audible && (lastRingMs == 0L || now - lastRingMs >= RING_EVERY_MS)) {
                     lastRingMs = now
                     sound(Sounds.Kind.END)
+                    timerBadge?.let { b -> b.post { Anim.sonner(b) } }
                 }
             }
             val text = "${t.state} ${t.step} ${(t.remainingMs + 999) / 1000}"
@@ -133,6 +135,7 @@ class MainActivity : Activity() {
     private fun hideTimerCard() {
         timerCard?.let { root.removeView(it) }
         timerCard = null
+        timerBadge = null
     }
 
     /** Bandeau « C'est l'heure », au-dessus de l'écran sans cacher une pesée ni l'arrêt du robot. */
@@ -142,7 +145,9 @@ class MainActivity : Activity() {
         card.elevation = Ui.uf(24f)
         card.isClickable = true
         card.setPadding(Ui.u(18), Ui.u(14), Ui.u(14), Ui.u(14))
-        card.addView(Ui.badge(this, Icon.Kind.TIMER, Ui.ACCENT, Ui.ACCENT_SOFT, 44),
+        val badge = Ui.badge(this, Icon.Kind.TIMER, Ui.ACCENT, Ui.ACCENT_SOFT, 44)
+        timerBadge = badge.getChildAt(0)
+        card.addView(badge,
             LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(14) })
         val texts = Ui.vertical(this)
         texts.addView(Ui.title(this, tr("Minuteur terminé"), 22f))
@@ -559,6 +564,7 @@ class MainActivity : Activity() {
         topBar.visibility = if (s.showTopBar) View.VISIBLE else View.GONE
         topBar.setTitle(s.title, s.subtitle, stack.size > 1)
         rail.select(stack.firstOrNull()?.section)
+        if (sens >= 0) s.onOpen()
         s.onShow()
         s.onSnapshot(snapshot)
         app.cooking = stack.filterIsInstance<CookScreen>().lastOrNull()?.let { it.recipe to it.index }
@@ -666,7 +672,7 @@ class MainActivity : Activity() {
                 cuePlayed = false
             }
             EventType.FAULT -> { sound(Sounds.Kind.ALERT); toast(e.message, Ui.DANGER) }
-            EventType.LID_OPENED -> if (snapshot.busy || snapshot.state != null) toast(tr("Couvercle ouvert : pause"), Ui.WARN)
+            EventType.LID_OPENED -> if (snapshot.busy || snapshot.state != null) toast(tr("Couvercle ouvert : pause"), Ui.WARN, refus = true)
             EventType.JOB_PAUSED -> if (e.message != PauseReason.USER.label) { sound(Sounds.Kind.PAUSE); toast(e.message, Ui.WARN) }
             EventType.TURBO_END -> toast(e.message, Ui.TEXT2)
             else -> Unit
@@ -682,7 +688,8 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ dialogues et messages
 
-    fun toast(message: String, color: Int = Ui.TEXT) {
+    /** [refus] : le message dit « non » de la tête (réglage refusé, couvercle ouvert). */
+    fun toast(message: String, color: Int = Ui.TEXT, refus: Boolean = false) {
         toastView?.let { root.removeView(it) }
         val t = Ui.horizontal(this, Gravity.CENTER_VERTICAL)
         t.setPadding(Ui.u(20), Ui.u(13), Ui.u(24), Ui.u(13))
@@ -703,6 +710,7 @@ class MainActivity : Activity() {
         root.addView(t, lp)
         toastView = t
         Anim.arriver(t)
+        if (refus) Anim.secouer(t)
         main.postDelayed({
             if (toastView === t) {
                 t.animate().alpha(0f).setDuration(200).withEndAction { root.removeView(t); if (toastView === t) toastView = null }.start()
@@ -711,7 +719,7 @@ class MainActivity : Activity() {
     }
 
     fun refusal(v: Verdict) {
-        if (!v.ok) toast(v.message, Ui.WARN)
+        if (!v.ok) toast(v.message, Ui.WARN, refus = true)
     }
 
     /** Affiche une carte modale au centre de l'écran. */

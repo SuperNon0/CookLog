@@ -54,6 +54,8 @@ abstract class Screen(val a: MainActivity) {
     val c: Context get() = a
 
     protected abstract fun build(): View
+    /** La page s'ouvre depuis le menu ou une autre page (pas par « retour ») : juste avant [onShow]. */
+    open fun onOpen() {}
     open fun onShow() {}
     open fun onHide() {}
     open fun onSnapshot(s: Snapshot) {}
@@ -273,6 +275,8 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
     private val pauseBtn: LinearLayout
     private val stopBtn: LinearLayout
     private val okBtn: LinearLayout
+    /** Fin de cuisson : l'horloge sonne une fois, puis reste jusqu'à « OK ». */
+    private val bell = Icon(a, Icon.Kind.TIMER, DOCK_OK)
     private val faultText = Ui.text(a, "", 18f, Ui.ON_DANGER, Ui.MEDIUM)
     private var last: Snapshot? = null
 
@@ -282,6 +286,8 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
         elevation = Ui.uf(10f)
         // Programme
         jobRow.setPadding(Ui.u(22), 0, Ui.u(12), 0)
+        jobRow.addView(bell, LinearLayout.LayoutParams(Ui.u(30), Ui.u(30)).apply { rightMargin = Ui.u(14) })
+        bell.visibility = View.GONE
         val left = Ui.vertical(a)
         left.addView(label)
         left.addView(state, Ui.lp(t = 3))
@@ -326,8 +332,11 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
     }
 
     fun update(s: Snapshot) {
+        val before = last?.state
         last = s
         val st = s.state
+        bell.visibility = if (st == JobState.FINISHED && !s.turboActive) View.VISIBLE else View.GONE
+        if (st == JobState.FINISHED && before != null && before != st) bell.post { Anim.sonner(bell) }
         val showJob = s.jobActive || s.turboActive
         visibility = if (showJob || s.hasFault) View.VISIBLE else View.GONE
         faultRow.visibility = if (s.hasFault) View.VISIBLE else View.GONE

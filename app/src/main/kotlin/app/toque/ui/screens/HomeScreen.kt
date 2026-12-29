@@ -219,10 +219,11 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private fun refresh() {
         val repo = a.app.recipes
         val n = repo.count
-        count.text = when {
-            !repo.loaded -> tr("Chargement…")
-            n == 1 -> tr("1 recette")
-            else -> tr("%s recettes", String.format(I18n.locale, "%,d", n))
+        if (!repo.loaded) count.text = tr("Chargement…")
+        else if (n != shownCount) {
+            // Le nombre monte jusqu'au total quand le catalogue arrive ou change, pas à chaque retour ici.
+            Anim.compter(count, n, shownCount) { if (it == 1) tr("1 recette") else tr("%s recettes", String.format(I18n.locale, "%,d", it)) }
+            shownCount = n
         }
         count.visibility = if (repo.loaded && n == 0) View.GONE else View.VISIBLE
 
@@ -291,6 +292,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         if (arrivee) { arrivee = false; Anim.cascade(shortcuts); Anim.cascade(favRow, 90) }
         (favTitle.parent as View).visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
     }
+
+    /** Nombre de recettes déjà affiché. */
+    private var shownCount = 0
 
     /** Vrai une fois à chaque arrivée sur l'accueil : rien ne rejoue quand la page se met à jour toute seule. */
     private var arrivee = false

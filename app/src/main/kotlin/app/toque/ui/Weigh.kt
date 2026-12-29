@@ -122,7 +122,10 @@ class WeighSession(private val a: MainActivity, target: WeighTarget) {
             val prev = lastState
             lastState = st
             if (prev != null) when (st) {
-                WeighState.OK -> a.beep(true)
+                WeighState.OK -> {
+                    a.beep(true)
+                    Ui.chipIcon(stateChip)?.let { Anim.gonfler(it) }
+                }
                 WeighState.OVER -> a.beep(false)
                 else -> Unit
             }

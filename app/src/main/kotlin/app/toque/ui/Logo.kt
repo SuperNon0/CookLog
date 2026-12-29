@@ -127,9 +127,12 @@ class LogoView(c: Context, accent: Ui.Accent = Ui.accent, var boucle: Boolean = 
     private val logo = LogoDessin(accent)
     private var t = -1f
     private var anim: ValueAnimator? = null
+    // isAttachedToWindow est encore vrai pendant onDetachedFromWindow, et isShown ignore la fenêtre : on le note ici.
+    private var posee = false
+    private var fenetre = false
 
     private fun regler() {
-        val tourne = boucle && isAttachedToWindow && isShown && !Anim.reduit(context)
+        val tourne = boucle && posee && fenetre && isShown && !Anim.reduit(context)
         if (tourne == (anim != null)) return
         anim?.cancel()
         anim = null
@@ -150,10 +153,10 @@ class LogoView(c: Context, accent: Ui.Accent = Ui.accent, var boucle: Boolean = 
         regler()
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); regler() }
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); regler() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); posee = true; fenetre = windowVisibility == VISIBLE; regler() }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); posee = false; regler() }
     override fun onVisibilityChanged(v: View, vis: Int) { super.onVisibilityChanged(v, vis); regler() }
-    override fun onWindowVisibilityChanged(vis: Int) { super.onWindowVisibilityChanged(vis); regler() }
+    override fun onWindowVisibilityChanged(vis: Int) { super.onWindowVisibilityChanged(vis); fenetre = vis == VISIBLE; regler() }
 
     override fun onDraw(canvas: Canvas) {
         val cote = minOf(width, height).toFloat()

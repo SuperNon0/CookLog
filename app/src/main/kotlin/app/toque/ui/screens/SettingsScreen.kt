@@ -73,7 +73,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         menu = Ui.vertical(c)
         root.addView(menu, LinearLayout.LayoutParams(Ui.u(220), Ui.WRAP).apply { rightMargin = Ui.u(18) })
         pageBox = FrameLayout(c)
-        pageBox.background = Ui.round(Ui.SURFACE, 24f)
+        pageBox.background = Ui.carte()
         Ui.lift(pageBox)
         root.addView(pageBox, LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
 
@@ -92,6 +92,28 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         }, Ui.lp(Ui.WRAP, Ui.WRAP))
         display.addView(Ui.text(c, tr("Clair et chaleureux pour la journée, sombre et raffiné le soir. En automatique, l'appli passe au clair à 7 h et au sombre à 20 h."),
             15f, Ui.TEXT3).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 10))
+        // Couleur (les 5 d'Encre, comme sur les sites)
+        display.addView(Ui.label(c, tr("Couleur"), Ui.TEXT2, 12f), Ui.lp(t = 22, b = 8))
+        val couleurs = Ui.horizontal(c)
+        for (x in Ui.Accent.values()) {
+            val on = x == Ui.accent
+            val past = Ui.horizontal(c)
+            past.setPadding(Ui.u(12), 0, Ui.u(14), 0)
+            past.minimumHeight = Ui.u(46)
+            past.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT_SOFT else 0, Ui.R_BOUTON, if (on) Ui.ACCENT else Ui.STROKE, if (on) 2f else 1f), Ui.R_BOUTON)
+            past.addView(View(c).apply { background = Ui.round(x.couleur(Ui.dark), 9f) }, LinearLayout.LayoutParams(Ui.u(18), Ui.u(18)).apply { rightMargin = Ui.u(8) })
+            past.addView(Ui.text(c, tr(x.nom), 15.5f, Ui.TEXT, Ui.MEDIUM))
+            past.isClickable = true
+            past.contentDescription = tr(x.nom)
+            past.tap {
+                if (x != Ui.accent) {
+                    a.prefs.accent = x.key
+                    a.applyTheme()
+                }
+            }
+            couleurs.addView(past, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
+        }
+        display.addView(couleurs, Ui.lp(Ui.WRAP, Ui.WRAP))
         // Langue (titre bilingue : trouvable quelle que soit la langue affichée)
         display.addView(Ui.label(c, "Langue · Language", Ui.TEXT2, 12f), Ui.lp(t = 22, b = 8))
         val options = listOf(I18n.AUTO to tr("Automatique (langue du système)")) + I18n.languages.map { it.code to it.name }
@@ -360,7 +382,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             val row = Ui.horizontal(c)
             row.setPadding(Ui.u(14), 0, Ui.u(12), 0)
             row.minimumHeight = Ui.u(50)
-            row.background = if (on) Ui.round(Ui.SURFACE, 16f) else Ui.pressable(Ui.round(0, 16f), 16f)
+            row.background = if (on) Ui.round(Ui.SURFACE, Ui.R_BOUTON) else Ui.pressable(Ui.round(0, Ui.R_BOUTON), Ui.R_BOUTON)
             if (on) Ui.lift(row, 1.5f)
             row.addView(Icon(c, p.icon, if (on) Ui.ACCENT else Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(20), Ui.u(20)).apply { rightMargin = Ui.u(11) })
             row.addView(Ui.ellipsize(Ui.text(c, p.title, 16f, if (on) Ui.TEXT else Ui.TEXT2, if (on) Ui.MEDIUM else Ui.REGULAR)), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
@@ -375,13 +397,14 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     }
 
     private fun field(value: String, hint: String) = EditText(c).apply {
+        typeface = Ui.REGULAR
         setText(value)
         this.hint = hint
         setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(19f))
         setTextColor(Ui.TEXT)
         setHintTextColor(Ui.TEXT3)
         setSingleLine()
-        background = Ui.round(Ui.SURFACE2, 16f, Ui.STROKE, 1f)
+        background = Ui.round(Ui.SURFACE2, Ui.R_BOUTON, Ui.STROKE, 1f)
         setPadding(Ui.u(14), 0, Ui.u(14), 0)
     }
 
@@ -453,7 +476,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     private fun dropdown(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit): View {
         val box = Ui.horizontal(c)
         box.setPadding(Ui.u(16), 0, Ui.u(14), 0)
-        box.background = Ui.pressable(Ui.round(Ui.SURFACE2, 16f, Ui.STROKE, 1f), 16f)
+        box.background = Ui.pressable(Ui.round(Ui.SURFACE2, Ui.R_BOUTON, Ui.STROKE, 1f), Ui.R_BOUTON)
         val label = options.firstOrNull { it.first == selected }?.second ?: options.first().second
         box.addView(Ui.text(c, label, 19f, Ui.TEXT), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         box.addView(Icon(c, Icon.Kind.CHEVRON, Ui.TEXT2).apply { rotation = 90f }, LinearLayout.LayoutParams(Ui.u(22), Ui.u(22)))
@@ -463,7 +486,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             list.setPadding(0, Ui.u(6), 0, Ui.u(6))
             val scroll = ScrollView(c).apply {
                 addView(list)
-                background = Ui.round(Ui.SURFACE3, 16f, Ui.STROKE, 1f)
+                background = Ui.round(Ui.SURFACE3, Ui.R_BOUTON, Ui.STROKE, 1f)
             }
             val height = if (options.size > 7) Ui.u(400) else ViewGroup.LayoutParams.WRAP_CONTENT
             val popup = PopupWindow(scroll, box.width, height, false)

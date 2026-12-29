@@ -55,9 +55,9 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
         root.setPadding(Ui.u(24), Ui.u(2), Ui.u(22), Ui.u(16))
         val left = Ui.vertical(c)
         val row = Ui.horizontal(c, Gravity.BOTTOM)
-        value = Ui.text(c, "—", 150f, Ui.TEXT, Ui.THIN).apply { includeFontPadding = false }
+        value = Ui.text(c, "—", 150f, Ui.TEXT, Ui.CHIFFRE).apply { includeFontPadding = false }
         row.addView(value)
-        row.addView(Ui.text(c, "g", 50f, Ui.TEXT2, Ui.THIN), Ui.lp(Ui.WRAP, Ui.WRAP, l = 10, b = 16))
+        row.addView(Ui.text(c, "g", 50f, Ui.TEXT2, Ui.CHIFFRE), Ui.lp(Ui.WRAP, Ui.WRAP, l = 10, b = 16))
         left.addView(row)
         val info = Ui.horizontal(c)
         state = Ui.chip(c, "", Icon.Kind.SCALE, Ui.TEXT2, Ui.SURFACE2, 16f)
@@ -104,7 +104,7 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(18) })
 
         val card = FrameLayout(c)
-        card.background = Ui.round(Ui.SURFACE, 24f)
+        card.background = Ui.carte()
         Ui.lift(card)
         card.setPadding(Ui.u(22), Ui.u(20), Ui.u(12), Ui.u(20))
         gauge = LiquidGauge(c)
@@ -150,11 +150,11 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
             val chip = Ui.horizontal(c)
             chip.setPadding(Ui.u(12), 0, Ui.u(15), 0)
             chip.minimumHeight = Ui.u(40)
-            chip.background = Ui.pressable(if (on) Ui.round(Ui.TEXT, 20f) else Ui.round(Ui.SURFACE, 20f, Ui.STROKE, 1.2f), 20f)
+            chip.background = Ui.pressable(if (on) Ui.round(Ui.ACCENT, 20f) else Ui.round(Ui.SURFACE, 20f, Ui.STROKE, 1.2f), 20f)
             val col = ch.second?.color ?: Ui.COOL
             chip.addView(View(c).apply { background = Ui.round(col, 7f, Ui.shade(col, 0.72f), 1.2f) },
                 LinearLayout.LayoutParams(Ui.u(14), Ui.u(14)).apply { rightMargin = Ui.u(7) })
-            chip.addView(Ui.text(c, ch.first, 15f, if (on) Ui.BG else Ui.TEXT, Ui.MEDIUM))
+            chip.addView(Ui.text(c, ch.first, 15f, if (on) Ui.ON_ACCENT else Ui.TEXT2, Ui.MEDIUM))
             chip.isClickable = true
             chip.tap { kind = i; renderChoices() }
             kinds.addView(chip, Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))

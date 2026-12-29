@@ -90,7 +90,7 @@ class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
         tabs = FrameLayout(c)
         right.addView(tabs, Ui.lp(Ui.WRAP, Ui.WRAP))
         pane = FrameLayout(c)
-        pane.background = Ui.round(Ui.SURFACE, 22f)
+        pane.background = Ui.carte()
         Ui.lift(pane)
         right.addView(pane, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.u(12) })
         root.addView(right, LinearLayout.LayoutParams(0, Ui.MATCH, 0.6f))
@@ -145,12 +145,12 @@ class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
         val high = Math.floor(total * Scaling.MAX).toInt()
         var grams = Math.round(total * factor).toInt().coerceIn(low, high)
         val card = Ui.vertical(c)
-        card.background = Ui.round(Ui.SURFACE, 26f)
+        card.background = Ui.feuille()
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(22))
         card.addView(Ui.title(c, tr("Masse totale voulue"), 25f))
         card.addView(Ui.text(c, tr("À ×1, les ingrédients en grammes ou en litres font environ %d g. Ceux qu'on compte (œufs, gousses…) ne sont pas dans ce total.", total),
             16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 10))
-        val value = Ui.text(c, "", 48f, Ui.TEXT, Ui.LIGHT).apply { gravity = Gravity.CENTER }
+        val value = Ui.text(c, "", 48f, Ui.TEXT, Ui.CHIFFRE).apply { gravity = Gravity.CENTER }
         val result = Ui.text(c, "", 17f, Ui.ACCENT, Ui.MEDIUM).apply { gravity = Gravity.CENTER }
         fun show() {
             value.text = tr("%d g", grams)
@@ -298,7 +298,7 @@ class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
 
     private fun reviewRow(r: McOnline.Review): View {
         val box = Ui.vertical(c)
-        box.background = Ui.round(Ui.SURFACE2, 16f)
+        box.background = Ui.round(Ui.SURFACE2, Ui.R_BOUTON)
         box.setPadding(Ui.u(16), Ui.u(12), Ui.u(16), Ui.u(12))
         val head = Ui.horizontal(c)
         head.addView(Ui.text(c, "★".repeat(r.rating) + "☆".repeat(5 - r.rating), 17f, Ui.ACCENT), Ui.lp(Ui.WRAP, Ui.WRAP, r = 12))

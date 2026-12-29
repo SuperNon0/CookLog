@@ -10,6 +10,7 @@ import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
 import app.toque.core.recipes.SearchIndex
+import app.toque.ui.Anim
 import app.toque.ui.Icon
 import app.toque.ui.ImageLoader
 import app.toque.ui.MainActivity
@@ -73,13 +74,13 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         // Recherche
         val search = Ui.horizontal(c)
         search.setPadding(Ui.u(22), 0, Ui.u(9), 0)
-        search.background = Ui.pressable(Ui.round(Ui.SURFACE, 31f), 31f)
+        search.background = Ui.pressable(Ui.carte(), Ui.R_CARTE)
         Ui.lift(search, 2f)
         search.addView(Icon(c, Icon.Kind.SEARCH, Ui.TEXT2).apply { strokeWidth = 2.1f }, LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)).apply { rightMargin = Ui.u(13) })
         search.addView(Ui.text(c, tr("Rechercher une recette ou un ingrédient"), 18f, Ui.TEXT3), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         count = Ui.text(c, "", 14.5f, Ui.TEXT2).apply { gravity = Gravity.CENTER_VERTICAL }
         count.setPadding(Ui.u(17), 0, Ui.u(17), 0)
-        count.background = Ui.round(Ui.SURFACE2, 22f)
+        count.background = Ui.round(Ui.SURFACE2, Ui.R_BOUTON)
         search.addView(count, LinearLayout.LayoutParams(Ui.WRAP, Ui.u(44)))
         search.isClickable = true
         search.tap { openRecipes(focus = true) }
@@ -123,7 +124,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         favRow = Ui.horizontal(c, Gravity.TOP)
         col.addView(favRow, Ui.lp(t = 10))
         empty = Ui.horizontal(c)
-        empty.background = Ui.round(Ui.SURFACE, 20f)
+        empty.background = Ui.carte()
         empty.setPadding(Ui.u(20), Ui.u(16), Ui.u(16), Ui.u(16))
         empty.addView(Ui.badge(c, Icon.Kind.SYNC), LinearLayout.LayoutParams(Ui.u(46), Ui.u(46)).apply { rightMargin = Ui.u(14) })
         empty.addView(Ui.text(c, tr("Les recettes Lidl apparaîtront après la première synchronisation (Réglages › Recettes Lidl)."), 16f, Ui.TEXT2)
@@ -142,7 +143,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private fun quick(icon: Icon.Kind, title: String, sub: String, color: Int, soft: Int, count: Int = 0, onClick: () -> Unit): LinearLayout {
         val t = Ui.vertical(c)
         t.setPadding(Ui.u(17), Ui.u(16), Ui.u(14), Ui.u(14))
-        t.background = Ui.pressable(Ui.round(Ui.SURFACE, 22f), 22f)
+        t.background = Ui.pressable(Ui.carte(), Ui.R_CARTE)
         Ui.lift(t)
         val head = Ui.horizontal(c, Gravity.TOP)
         head.addView(Ui.badge(c, icon, color, soft, 48))
@@ -161,7 +162,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
 
     private fun resumeCard(id: String, title: String, image: String, step: Int, steps: Int, stepText: String): LinearLayout {
         val card = Ui.horizontal(c, Gravity.TOP)
-        card.background = Ui.pressable(Ui.round(Ui.SURFACE, 22f), 22f)
+        card.background = Ui.pressable(Ui.carte(), Ui.R_CARTE)
         card.clipToOutline = true
         Ui.lift(card)
         val photo = FrameLayout(c)
@@ -287,10 +288,15 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val none = repo.loaded && n == 0
         empty.visibility = if (none) View.VISIBLE else View.GONE
         favRow.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        if (arrivee) { arrivee = false; Anim.cascade(shortcuts); Anim.cascade(favRow, 90) }
         (favTitle.parent as View).visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    /** Vrai une fois à chaque arrivée sur l'accueil : rien ne rejoue quand la page se met à jour toute seule. */
+    private var arrivee = false
+
     override fun onShow() {
+        arrivee = true
         refreshClock()
         refresh()
         unsub = a.app.recipes.onChange { refresh(); a.app.fridge.update() }

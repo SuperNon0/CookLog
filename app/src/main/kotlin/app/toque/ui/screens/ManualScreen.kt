@@ -111,7 +111,7 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(16) })
 
         val right = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
-        right.background = Ui.round(Ui.SURFACE, 24f)
+        right.background = Ui.carte()
         Ui.lift(right)
         right.setPadding(Ui.u(18), Ui.u(14), Ui.u(18), Ui.u(16))
         right.addView(Ui.label(c, tr("Dans le bol"), Ui.TEXT2, 12.5f), Ui.lp(Ui.MATCH, Ui.WRAP))

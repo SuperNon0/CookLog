@@ -25,18 +25,18 @@ class DiagnosticsScreen(a: MainActivity) : Screen(a) {
     override fun build(): View {
         val root = Ui.horizontal(c, Gravity.TOP)
         root.setPadding(Ui.u(24), Ui.u(6), Ui.u(24), Ui.u(20))
-        val left = Ui.card(c, 22f)
+        val left = Ui.card(c)
         table = Ui.text(c, "", 16f, Ui.TEXT).apply { typeface = Typeface.MONOSPACE; setLineSpacing(0f, 1.2f) }
         left.addView(Ui.scroll(c, table), Ui.lp(Ui.MATCH, Ui.MATCH))
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(16) })
         val right = Ui.vertical(c)
-        val fcard = Ui.card(c, 22f)
+        val fcard = Ui.card(c)
         fcard.addView(Ui.text(c, tr("TRAMES"), 15f, Ui.TEXT2, Ui.MEDIUM))
         frames = Ui.text(c, "", 15f, Ui.COOL).apply { typeface = Typeface.MONOSPACE; setLineSpacing(0f, 1.25f) }
         fcard.addView(frames, Ui.lp(t = 8))
         right.addView(fcard)
         if (a.prefs.mode == Prefs.Mode.DEMO) {
-            val sim = Ui.card(c, 22f)
+            val sim = Ui.card(c)
             sim.addView(Ui.text(c, tr("BASE SIMULÉE"), 15f, Ui.TEXT2, Ui.MEDIUM))
             val r1 = Ui.horizontal(c)
             r1.addView(Ui.button(c, tr("Ouvrir couvercle"), Ui.Style.SECONDARY, Icon.Kind.LID, height = 54, textSize = 16f) { a.machine.simulate(lid = true) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
@@ -84,7 +84,7 @@ class LogScreen(a: MainActivity) : Screen(a) {
     override fun build(): View {
         val root = Ui.vertical(c)
         root.setPadding(Ui.u(24), Ui.u(6), Ui.u(24), Ui.u(20))
-        val card = Ui.card(c, 22f)
+        val card = Ui.card(c)
         text = Ui.text(c, "", 14f, Ui.TEXT2).apply { typeface = Typeface.MONOSPACE; setTextIsSelectable(true) }
         scroll = Ui.scroll(c, text)
         card.addView(scroll, Ui.lp(Ui.MATCH, Ui.MATCH))
@@ -137,7 +137,7 @@ class KnobScreen(a: MainActivity) : Screen(a) {
         root.setPadding(Ui.u(40), Ui.u(20), Ui.u(40), Ui.u(20))
         info = Ui.text(c, "", 20f, Ui.TEXT2).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.2f) }
         root.addView(info, Ui.lp(Ui.MATCH, Ui.WRAP))
-        last = Ui.text(c, "—", 60f, Ui.TEXT, Ui.THIN)
+        last = Ui.text(c, "—", 60f, Ui.TEXT, Ui.CHIFFRE)
         root.addView(last, Ui.lp(Ui.WRAP, Ui.WRAP, t = 20))
         val row = Ui.horizontal(c, Gravity.CENTER)
         row.addView(Ui.button(c, tr("Tourner à gauche"), Ui.Style.SECONDARY, height = 60) { ask("left") }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))

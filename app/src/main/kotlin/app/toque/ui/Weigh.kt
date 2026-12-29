@@ -31,8 +31,8 @@ class WeighSession(private val a: MainActivity, target: WeighTarget) {
     val info = Ui.vertical(a)
     private val swatch = View(a)
     private val nameView = Ui.ellipsize(Ui.text(a, "", 17f, Ui.TEXT2))
-    private val reading = Ui.text(a, "", 104f, Ui.TEXT, Ui.LIGHT)
-    private val unitView = Ui.text(a, "", 36f, Ui.TEXT2, Ui.LIGHT)
+    private val reading = Ui.text(a, "", 104f, Ui.TEXT, Ui.CHIFFRE)
+    private val unitView = Ui.text(a, "", 36f, Ui.TEXT2, Ui.CHIFFRE)
     private val ofView = Ui.text(a, "", 21f, Ui.TEXT3)
     private val note = Ui.text(a, "", 14.5f, Ui.TEXT3).apply { setLineSpacing(0f, 1.15f) }
     private val stateChip = Ui.chip(a, "", Icon.Kind.SCALE, Ui.TEXT2, Ui.SURFACE2, 17f)
@@ -142,7 +142,7 @@ class WeighSession(private val a: MainActivity, target: WeighTarget) {
     /** Le verre doseur dans une carte, centré. */
     fun gaugeCard(width: Int = 330): FrameLayout {
         val card = FrameLayout(a)
-        card.background = Ui.round(Ui.SURFACE, 24f)
+        card.background = Ui.carte()
         Ui.lift(card)
         card.setPadding(Ui.u(22), Ui.u(22), Ui.u(14), Ui.u(22))
         card.addView(gauge, Ui.flp(Ui.u(width - 36 - 60), Ui.MATCH, Gravity.CENTER))

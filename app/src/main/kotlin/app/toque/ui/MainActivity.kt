@@ -138,7 +138,7 @@ class MainActivity : Activity() {
     /** Bandeau « C'est l'heure », au-dessus de l'écran sans cacher une pesée ni l'arrêt du robot. */
     private fun showTimerCard(label: String) {
         val card = Ui.horizontal(this, Gravity.CENTER_VERTICAL)
-        card.background = Ui.round(Ui.SURFACE, 26f, Ui.ACCENT, 2f)
+        card.background = Ui.round(Ui.SURFACE, Ui.R_FEUILLE, Ui.ACCENT, 2f)
         card.elevation = Ui.uf(24f)
         card.isClickable = true
         card.setPadding(Ui.u(18), Ui.u(14), Ui.u(14), Ui.u(14))
@@ -241,6 +241,7 @@ class MainActivity : Activity() {
         val dm = resources.displayMetrics
         Ui.init(dm.widthPixels, dm.heightPixels)
         Ui.loadFonts(this)
+        Ui.accent = Ui.Accent.of(prefs.accent)
         Ui.apply(Ui.resolve(Ui.Theme.of(prefs.theme)))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Ui.BG))
@@ -525,7 +526,7 @@ class MainActivity : Activity() {
         hideKeyboard()
         stack.lastOrNull()?.onHide()
         stack += s
-        show(s)
+        show(s, 1)
     }
 
     /** Remplace l'écran courant (pas de retour vers lui). */
@@ -543,16 +544,18 @@ class MainActivity : Activity() {
         hideKeyboard()
         top.onHide()
         stack.removeAt(stack.size - 1)
-        show(stack.last())
+        show(stack.last(), -1)
     }
 
     fun home() = open(Section.HOME)
 
-    private fun show(s: Screen) {
+    /** [sens] : 1 on avance, -1 on revient, 0 on change de partie. */
+    private fun show(s: Screen, sens: Int = 0) {
         content.removeAllViews()
         val v = s.view
         (v.parent as? FrameLayout)?.removeView(v)
         content.addView(v, Ui.flp())
+        Anim.page(v, sens)
         topBar.visibility = if (s.showTopBar) View.VISIBLE else View.GONE
         topBar.setTitle(s.title, s.subtitle, stack.size > 1)
         rail.select(stack.firstOrNull()?.section)
@@ -699,8 +702,7 @@ class MainActivity : Activity() {
         lp.leftMargin = Ui.u(90)
         root.addView(t, lp)
         toastView = t
-        t.alpha = 0f
-        t.animate().alpha(1f).setDuration(150).start()
+        Anim.arriver(t)
         main.postDelayed({
             if (toastView === t) {
                 t.animate().alpha(0f).setDuration(200).withEndAction { root.removeView(t); if (toastView === t) toastView = null }.start()
@@ -725,6 +727,7 @@ class MainActivity : Activity() {
         overlay.visibility = View.VISIBLE
         overlay.alpha = 0f
         overlay.animate().alpha(1f).setDuration(120).start()
+        Anim.arriver(card)
     }
 
     fun closeOverlay() {
@@ -738,7 +741,7 @@ class MainActivity : Activity() {
     fun confirm(title: String, message: String, yes: String, no: String = tr("Annuler"),
                 danger: Boolean = false, icon: Icon.Kind = Icon.Kind.WARNING, onYes: () -> Unit) {
         val card = Ui.vertical(this)
-        card.background = Ui.round(Ui.SURFACE, 26f)
+        card.background = Ui.feuille()
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(22))
         val head = Ui.horizontal(this)
         head.addView(Ui.badge(this, icon, if (danger) Ui.DANGER else Ui.ACCENT, if (danger) Ui.DANGER_SOFT else Ui.ACCENT_SOFT, 44),
@@ -760,7 +763,7 @@ class MainActivity : Activity() {
     /** Dialogue d'information (un seul bouton OK). */
     fun infoDialog(title: String, message: String, ok: String = "OK", icon: Icon.Kind = Icon.Kind.STEAM) {
         val card = Ui.vertical(this)
-        card.background = Ui.round(Ui.SURFACE, 26f)
+        card.background = Ui.feuille()
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(22))
         val head = Ui.horizontal(this)
         head.addView(Ui.badge(this, icon, Ui.ACCENT, Ui.ACCENT_SOFT, 44),
@@ -777,7 +780,7 @@ class MainActivity : Activity() {
     /** Choix de préchauffage avant la cuisson vapeur (identique au Monsieur Cuisine Smart). */
     private fun askSteamPreheat(spec: JobSpec, onHotConfirmed: () -> Unit, done: (Verdict) -> Unit) {
         val card = Ui.vertical(this)
-        card.background = Ui.round(Ui.SURFACE, 26f)
+        card.background = Ui.feuille()
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(24))
         val head = Ui.horizontal(this)
         head.addView(Ui.badge(this, Icon.Kind.STEAM, Ui.ACCENT, Ui.ACCENT_SOFT, 44),
@@ -903,7 +906,7 @@ class MainActivity : Activity() {
     /** Commandes d'Android, pour se passer de sa barre de navigation (appui long sur l'heure). */
     fun androidCommands() {
         val card = Ui.vertical(this)
-        card.background = Ui.round(Ui.BG, 28f)
+        card.background = Ui.feuille(Ui.BG)
         card.setPadding(Ui.u(26), Ui.u(20), Ui.u(26), Ui.u(22))
         card.addView(Ui.title(this, tr("Commandes Android"), 25f))
         card.addView(Ui.text(this, tr("Envoyées à Android comme les boutons de sa barre de navigation."), 15f, Ui.TEXT3), Ui.lp(t = 6))

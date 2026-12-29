@@ -88,7 +88,7 @@ class SmartProgramsScreen(a: MainActivity) : Screen(a) {
         val line = Ui.horizontal(c)
         line.addView(Icon(c, icon, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(22), Ui.u(22)).apply { rightMargin = Ui.u(8) })
         if (adjustable) line.addView(stepButton(Icon.Kind.MINUS, fast) { bump(-1) })
-        val value = Ui.text(c, "", 25f, Ui.TEXT, Ui.LIGHT).apply { gravity = Gravity.CENTER }
+        val value = Ui.text(c, "", 25f, Ui.TEXT, Ui.CHIFFRE).apply { gravity = Gravity.CENTER }
         line.addView(value, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         if (adjustable) line.addView(stepButton(Icon.Kind.PLUS, fast) { bump(1) })
         card.addView(line, Ui.lp(t = 10))
@@ -126,7 +126,7 @@ class SmartProgramsScreen(a: MainActivity) : Screen(a) {
         for ((i, it) in items.withIndex()) {
             it.duration.text = formatDuration(it.seconds)
             it.temperature?.text = tr("%d °C", it.celsius)
-            it.card.background = Ui.round(Ui.SURFACE, 24f, if (i == selected) Ui.ACCENT else Ui.SURFACE, 2.5f)
+            it.card.background = Ui.carte(bord = if (i == selected) Ui.ACCENT else Ui.LINE, largeur = if (i == selected) 2.5f else 1f)
         }
     }
 

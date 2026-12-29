@@ -7,7 +7,7 @@ BG = (11, 12, 14)
 ORANGE = (255, 138, 61)
 WHITE = (243, 244, 246)
 GREY = (150, 155, 165)
-_FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main", "assets", "fonts")
+_FONTS = os.path.dirname(os.path.abspath(__file__))
 FONT_BOLD = os.path.join(_FONTS, "Poppins-Bold.ttf")
 SS = 3
 

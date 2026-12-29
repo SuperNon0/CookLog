@@ -69,11 +69,11 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
             if (p.icon == Icon.Kind.STEAM) {
                 // Eau dans le bol : au moins 500 g pour la vapeur.
                 val w = Ui.vertical(c)
-                w.background = Ui.round(Ui.COOL_SOFT, 16f)
+                w.background = Ui.round(Ui.COOL_SOFT, Ui.R_BOUTON)
                 w.setPadding(Ui.u(12), Ui.u(10), Ui.u(12), Ui.u(11))
                 waterText = Ui.text(c, "", 13.5f, Ui.COOL, Ui.MEDIUM)
                 w.addView(waterText)
-                water = ProgressLine(c).apply { color = 0xFF5DA9DD.toInt(); track = Ui.SURFACE }
+                water = ProgressLine(c).apply { color = Ui.COOL; track = Ui.SURFACE }
                 w.addView(water, Ui.lp(Ui.MATCH, Ui.u(8), t = 7))
                 card.addView(w, Ui.lp(t = 10))
             }
@@ -84,7 +84,7 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
             val minus = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.MINUS, height = 50) { dec() }
             accelerateOnHold(minus, dec)
             dur.addView(minus)
-            p.value = Ui.text(c, "", 30f, Ui.TEXT, Ui.LIGHT).apply { gravity = Gravity.CENTER }
+            p.value = Ui.text(c, "", 30f, Ui.TEXT, Ui.CHIFFRE).apply { gravity = Gravity.CENTER }
             dur.addView(p.value, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
             val plus = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 50) { inc() }
             accelerateOnHold(plus, inc)
@@ -130,7 +130,7 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
         refreshEnds()
         for ((i, p) in progs.withIndex()) {
             p.value.text = Ui.duration(p.seconds)
-            p.card.background = Ui.round(Ui.SURFACE, 24f, if (i == selected) Ui.ACCENT else Ui.SURFACE, 2.5f)
+            p.card.background = Ui.carte(bord = if (i == selected) Ui.ACCENT else Ui.LINE, largeur = if (i == selected) 2.5f else 1f)
         }
     }
 

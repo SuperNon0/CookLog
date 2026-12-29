@@ -340,3 +340,45 @@ class CapturesInterface : Captures() {
     @Test
     fun sombre() = tour("dark")
 }
+
+/** Logo de Monsieur cuisine : l'ouverture, la boucle de chargement et les 5 couleurs. */
+class CapturesLogo : Captures() {
+    private fun image(name: String, w: Int, h: Int, draw: (Canvas) -> Unit) {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(0xFF0B0F17.toInt())
+        draw(c)
+        FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun boucle() = image("logo-boucle", 6 * 220, 2 * 220) { c ->
+        val logo = app.toque.ui.LogoDessin(app.toque.ui.Ui.Accent.LAVANDE)
+        for ((i, t) in floatArrayOf(0.09f, 0.2f, 0.3f, 0.4f, 0.49f, 0.58f, 0.66f, 0.735f, 0.8f, 0.87f, 0.92f, 0.99f).withIndex()) {
+            c.save()
+            c.translate(i % 6 * 220f + 10, i / 6 * 220f + 10)
+            logo.image(c, 200f, t)
+            c.restore()
+        }
+    }
+
+    @Test
+    fun couleurs() = image("logo-couleurs", 5 * 220, 220) { c ->
+        for ((i, a) in app.toque.ui.Ui.Accent.values().withIndex()) {
+            c.save()
+            c.translate(i * 220f + 10, 10f)
+            app.toque.ui.LogoDessin(a).fixe(c, 200f)
+            c.restore()
+        }
+    }
+
+    @Test
+    fun rose() {
+        val a = activity { p -> p.theme = "light"; p.accent = "rose"; p.language = "fr"; app.toque.core.i18n.I18n.select("fr"); p.robot = "smart" }
+        samples(a)
+        a.app.machine.preview(ready())
+        shot(a, "rose-accueil")
+        a.open(app.toque.ui.Section.SETTINGS)
+        shot(a, "rose-reglages")
+    }
+}

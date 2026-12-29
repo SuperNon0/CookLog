@@ -74,15 +74,15 @@ class NavRail(private val a: MainActivity) : LinearLayout(a) {
         gravity = Gravity.CENTER_HORIZONTAL
         setBackgroundColor(Ui.RAIL)
         setPadding(0, Ui.u(16), 0, Ui.u(12))
-        // Marque : la cocotte orange et le nom de l'appli, comme le logo de démarrage.
+        // Marque : le logo dans la couleur choisie et le nom de l'appli.
         val logo = Ui.vertical(a, Gravity.CENTER_HORIZONTAL)
-        logo.addView(BrandMark(a), LayoutParams(Ui.u(34), Ui.u(30)))
+        logo.addView(LogoView(a), LayoutParams(Ui.u(38), Ui.u(38)))
         val name = try { a.applicationInfo.loadLabel(a.packageManager).toString() } catch (_: Exception) { "CookLog" }
         val words = name.trim().split(Regex("\\s+"))
-        logo.addView(Ui.text(a, words.first(), 13f, Ui.TEXT, Ui.BRAND_BOLD).apply { gravity = Gravity.CENTER; maxLines = 1 }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 4))
-        if (words.size > 1) logo.addView(Ui.text(a, words.drop(1).joinToString(" ").uppercase(), 7.5f, Ui.ACCENT, Ui.BRAND_LIGHT).apply {
+        logo.addView(Ui.text(a, words.first(), 15f, Ui.TEXT, Ui.SERIF).apply { gravity = Gravity.CENTER; maxLines = 1 }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 4))
+        if (words.size > 1) logo.addView(Ui.text(a, words.drop(1).joinToString(" ").uppercase(), 7.5f, Ui.TEXT2, Ui.MONO).apply {
             gravity = Gravity.CENTER
-            letterSpacing = 0.3f
+            letterSpacing = 0.2f
             maxLines = 1
         }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 1))
         addView(logo, Ui.lp(Ui.WRAP, Ui.WRAP, b = 12))
@@ -98,7 +98,7 @@ class NavRail(private val a: MainActivity) : LinearLayout(a) {
     private fun item(s: Section): LinearLayout {
         val v = Ui.vertical(a, Gravity.CENTER)
         v.addView(Icon(a, s.icon, Ui.TEXT2), LayoutParams(Ui.u(24), Ui.u(24)))
-        v.addView(Ui.text(a, s.label, 12.5f, Ui.TEXT2, Ui.REGULAR).apply { gravity = Gravity.CENTER; maxLines = 1 }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 5))
+        v.addView(Ui.text(a, s.label, 12f, Ui.TEXT2, Ui.REGULAR).apply { gravity = Gravity.CENTER; maxLines = 1 }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 5))
         v.isClickable = true
         v.contentDescription = s.label
         v.tap { a.open(s) }
@@ -109,7 +109,7 @@ class NavRail(private val a: MainActivity) : LinearLayout(a) {
         for ((s, v) in items) {
             val on = s == sel
             val col = if (on) Ui.ACCENT else Ui.TEXT2
-            v.background = if (on) Ui.round(Ui.ACCENT_SOFT, 18f) else Ui.pressable(Ui.round(0, 18f), 18f)
+            v.background = if (on) Ui.round(Ui.ACCENT_SOFT, Ui.R_BOUTON) else Ui.pressable(Ui.round(0, Ui.R_BOUTON), Ui.R_BOUTON)
             (v.getChildAt(0) as Icon).color = col
             (v.getChildAt(1) as TextView).apply {
                 setTextColor(col)
@@ -264,7 +264,7 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
     private val faultRow = Ui.horizontal(a)
     private val label = Ui.ellipsize(Ui.text(a, "", 17f, Ui.DOCK_TEXT, Ui.MEDIUM))
     private val state = Ui.ellipsize(Ui.text(a, "", 14f, Ui.DOCK_TEXT2))
-    private val time = Ui.text(a, "", 44f, Ui.DOCK_TEXT, Ui.LIGHT)
+    private val time = Ui.text(a, "", 44f, Ui.DOCK_TEXT, Ui.CHIFFRE)
     private val progress = ProgressLine(a).apply { track = 0; rounded = false }
     private val chips = Ui.horizontal(a, Gravity.CENTER_VERTICAL or Gravity.END)
     private val speedChip = Ui.chip(a, "", Icon.Kind.SPEED, Ui.DOCK_TEXT, Ui.DOCK_SURFACE)
@@ -399,43 +399,14 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
 
     companion object {
         // Couleurs vives lisibles sur le fond foncé de la barre, dans les deux thèmes.
-        const val DOCK_OK = 0xFF6FCF97.toInt()
-        const val DOCK_WARN = 0xFFE9B860.toInt()
-        const val DOCK_DANGER = 0xFFF06A5E.toInt()
-        const val DOCK_ACCENT = 0xFFE0915F.toInt()
-        const val DOCK_COOL = 0xFF7CC4B4.toInt()
+        const val DOCK_OK = 0xFF63B3ED.toInt()
+        const val DOCK_WARN = 0xFFEFB36B.toInt()
+        const val DOCK_DANGER = 0xFFEF7D6B.toInt()
+        /** Chaleur : ambre, comme [Ui.HEAT]. */
+        const val DOCK_ACCENT = 0xFFF0A64A.toInt()
+        const val DOCK_COOL = 0xFF63B3ED.toInt()
     }
 }
 
 /** Modèle de robot (pour l'affichage). */
 fun MainActivity.isSmart(): Boolean = try { prefs.robotModel.isSmart } catch (_: Exception) { false }
-
-/** Cocotte de la marque Camybrith Cooking (même dessin que l'icône et le logo de démarrage). */
-class BrandMark(c: Context) : View(c) {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val r = RectF()
-
-    override fun onDraw(canvas: Canvas) {
-        // Dessin d'origine sur une grille 200 × 200 (tools/smart/marque/marque.py), recadré sur la cocotte.
-        val s = minOf(width / 160f, height / 112f)
-        val ox = (width - 160f * s) / 2 - 20f * s
-        val oy = (height - 112f * s) / 2 - 56f * s
-        fun x(v: Float) = ox + v * s
-        fun y(v: Float) = oy + v * s
-        p.style = Paint.Style.FILL
-        p.color = ORANGE
-        r.set(x(20f), y(104f), x(42f), y(120f)); canvas.drawRoundRect(r, 7 * s, 7 * s, p)
-        r.set(x(158f), y(104f), x(180f), y(120f)); canvas.drawRoundRect(r, 7 * s, 7 * s, p)
-        r.set(x(38f), y(96f), x(162f), y(168f)); canvas.drawRoundRect(r, 26 * s, 26 * s, p)
-        canvas.drawRect(x(38f), y(96f), x(162f), y(120f), p)
-        r.set(x(28f), y(82f), x(172f), y(98f)); canvas.drawRoundRect(r, 8 * s, 8 * s, p)
-        r.set(x(86f), y(68f), x(114f), y(84f)); canvas.drawRoundRect(r, 7 * s, 7 * s, p)
-        p.color = SHADE
-        canvas.drawRect(x(38f), y(98f), x(162f), y(104f), p)
-    }
-
-    companion object {
-        const val ORANGE = 0xFFFF8A3D.toInt()
-        const val SHADE = 0xFFA65A2A.toInt()
-    }
-}

@@ -49,6 +49,13 @@ class Prefs(context: Context) {
             p.edit().putString("theme", v).commit()
         }
 
+    /** Couleur choisie, comme sur les sites de Noë : « lavande » (défaut), « or », « ambre », « corail » ou « rose ». */
+    var accent: String
+        get() = p.getString("accent", "lavande") ?: "lavande"
+        set(v) {
+            p.edit().putString("accent", v).commit()
+        }
+
     var twinHost: String
         get() = p.getString("twinHost", "127.0.0.1") ?: "127.0.0.1"
         set(v) {

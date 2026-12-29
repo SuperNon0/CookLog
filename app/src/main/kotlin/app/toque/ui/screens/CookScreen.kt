@@ -98,7 +98,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
         val left = Ui.vertical(c)
         if (!Scaling.isOne(factor)) left.addView(Ui.chip(c, tr("Quantités ×%s. Durées de la recette à ×1, vérifiez la cuisson", Scaling.label(factor)),
             Icon.Kind.SCALE, Ui.WARN, Ui.WARN_SOFT, 14.5f), Ui.lp(Ui.WRAP, Ui.WRAP, b = 12))
-        text = Ui.text(c, "", 29f, Ui.TEXT, Ui.LIGHT).apply { setLineSpacing(0f, 1.2f) }
+        text = Ui.text(c, "", 29f, Ui.TEXT, Ui.REGULAR).apply { setLineSpacing(0f, 1.2f) }
         left.addView(Ui.scroll(c, text), LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         bottom = FrameLayout(c)
         left.addView(bottom, Ui.lp(t = 12))
@@ -106,7 +106,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
 
         side = FrameLayout(c)
         panel = Ui.vertical(c)
-        panel.background = Ui.round(Ui.SURFACE, 24f)
+        panel.background = Ui.carte()
         Ui.lift(panel)
         panel.setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(16))
         body.addView(side, LinearLayout.LayoutParams(Ui.u(330), Ui.MATCH))
@@ -209,7 +209,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
     }
 
     private fun highlightNext(on: Boolean) {
-        nextBtn.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else Ui.SURFACE2, 27f), 27f)
+        nextBtn.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else Ui.SURFACE2, Ui.R_BOUTON), Ui.R_BOUTON)
         Ui.buttonText(nextBtn)?.setTextColor(if (on) Ui.ON_ACCENT else Ui.TEXT)
         Ui.buttonIcon(nextBtn)?.color = if (on) Ui.ON_ACCENT else Ui.TEXT
     }
@@ -246,7 +246,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
         val session = WeighSession(a, items[start])
         popup = session
         val card = Ui.vertical(c)
-        card.background = Ui.round(Ui.BG, 28f)
+        card.background = Ui.feuille(Ui.BG)
         card.setPadding(Ui.u(26), Ui.u(20), Ui.u(22), Ui.u(20))
         val head = Ui.horizontal(c)
         head.addView(Ui.badge(c, Icon.Kind.SCALE, Ui.COOL, Ui.COOL_SOFT, 42), LinearLayout.LayoutParams(Ui.u(42), Ui.u(42)).apply { rightMargin = Ui.u(12) })
@@ -305,7 +305,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
     /** Met en avant le bouton de la fenêtre de pesée quand la quantité en cours est atteinte. */
     private fun highlightPopupNext(on: Boolean) {
         val next = popupNext ?: return
-        next.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else Ui.SURFACE2, 26f), 26f)
+        next.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else Ui.SURFACE2, Ui.R_BOUTON), Ui.R_BOUTON)
         Ui.buttonText(next)?.setTextColor(if (on) Ui.ON_ACCENT else Ui.TEXT)
         Ui.buttonIcon(next)?.color = if (on) Ui.ON_ACCENT else Ui.TEXT
     }
@@ -375,7 +375,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
                 r.setPadding(0, Ui.u(9), 0, Ui.u(9))
                 r.addView(Icon(c, icon, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(20), Ui.u(20)).apply { rightMargin = Ui.u(10) })
                 r.addView(Ui.text(c, label, 15.5f, Ui.TEXT2), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-                r.addView(Ui.text(c, value, 25f, color, Ui.LIGHT))
+                r.addView(Ui.text(c, value, 25f, color, Ui.CHIFFRE))
                 if (grid.childCount > 0) grid.addView(Ui.divider(c))
                 grid.addView(r)
             }
@@ -468,7 +468,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
         head.addView(Ui.title(c, tr("Minuteur"), 23f))
         panel.addView(head)
         val box = Ui.vertical(c, Gravity.CENTER)
-        val clock = Ui.text(c, "", 58f, Ui.TEXT, Ui.LIGHT).apply { gravity = Gravity.CENTER; maxLines = 1 }
+        val clock = Ui.text(c, "", 58f, Ui.TEXT, Ui.CHIFFRE).apply { gravity = Gravity.CENTER; maxLines = 1 }
         timerClock = clock
         box.addView(clock)
         val note = when (state) {
@@ -543,7 +543,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
         // Ceux que cite l'étape d'abord, puis les autres dans l'ordre de la recette.
         val all = Quantities.weighable(recipe.allIngredients).map { it.second }.sortedBy { if (it.label in cited) 0 else 1 }
         val card = Ui.vertical(c)
-        card.background = Ui.round(Ui.BG, 28f)
+        card.background = Ui.feuille(Ui.BG)
         card.setPadding(Ui.u(26), Ui.u(20), Ui.u(22), Ui.u(20))
         val head = Ui.horizontal(c)
         head.addView(Ui.badge(c, Icon.Kind.SCALE, Ui.COOL, Ui.COOL_SOFT, 42), LinearLayout.LayoutParams(Ui.u(42), Ui.u(42)).apply { rightMargin = Ui.u(12) })

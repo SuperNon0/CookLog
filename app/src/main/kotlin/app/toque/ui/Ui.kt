@@ -17,10 +17,11 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import app.toque.core.i18n.trKey
 import java.util.Calendar
 
 /**
- * Thèmes (clair et chaleureux, sombre et raffiné) et utilitaires de mise en page, à l'échelle d'un
+ * Style « Encre » (charte commune des sites de Noë : SuperNon0/site, passerelle/) et utilitaires de mise en page, à l'échelle d'un
  * écran de référence 1024 × 600 (1 unité = 1,25 px sur l'écran 1280 × 800 du Monsieur Cuisine Smart).
  *
  * Les couleurs sont lues au moment où une vue est construite : changer de thème reconstruit l'activité.
@@ -44,6 +45,8 @@ object Ui {
     var SURFACE = 0; private set
     var SURFACE2 = 0; private set
     var SURFACE3 = 0; private set
+    /** Bord discret des cartes ([STROKE] : bord visible des boutons et champs). */
+    var LINE = 0; private set
     var STROKE = 0; private set
     var TEXT = 0; private set
     var TEXT2 = 0; private set
@@ -54,7 +57,11 @@ object Ui {
     var COOL = 0; private set
     var COOL_SOFT = 0; private set
     var ON_COOL = 0; private set
+    /** Chaleur (60 à 99 °C, préchauffage) : toujours ambre, quelle que soit la couleur choisie. */
+    var HEAT = 0; private set
+    var HEAT_SOFT = 0; private set
     var OK = 0; private set
+    var ON_OK = 0; private set
     var OK_SOFT = 0; private set
     var WARN = 0; private set
     var WARN_SOFT = 0; private set
@@ -72,33 +79,64 @@ object Ui {
     /** Ancien nom de [ACCENT_SOFT]. */
     val ACCENT_DIM: Int get() = ACCENT_SOFT
 
-    init {
-        apply(Theme.DARK)
-    }
-
     private fun c(v: Long) = v.toInt()
 
+    /** Les 5 couleurs au choix, comme sur tous les sites de Noë (Encre). Lavande par défaut, jamais de vert. */
+    enum class Accent(val key: String, val nom: String, private val sombre: Long, private val encreSombre: Long, private val clair: Long) {
+        LAVANDE("lavande", trKey("Lavande"), 0xFFA99BFF, 0xFF120D2E, 0xFF5A48D0),
+        OR("or", trKey("Or"), 0xFFE8C547, 0xFF1B1504, 0xFF8A6400),
+        AMBRE("ambre", trKey("Ambre"), 0xFFF0A64A, 0xFF1A1206, 0xFF995400),
+        CORAIL("corail", trKey("Corail"), 0xFFFF7A59, 0xFF2A0D05, 0xFFB23C1D),
+        ROSE("rose", trKey("Rose"), 0xFFF28DBB, 0xFF2A0A1C, 0xFFB8326E);
+
+        /** La couleur sur fond sombre et l'encre posée dessus : aussi celles du logo, dans les deux thèmes. */
+        val vif: Int get() = sombre.toInt()
+        val encre: Int get() = encreSombre.toInt()
+        fun couleur(dark: Boolean): Int = (if (dark) sombre else clair).toInt()
+        fun dessus(dark: Boolean): Int = if (dark) encre else Color.WHITE
+
+        companion object {
+            fun of(k: String?) = values().firstOrNull { it.key == k } ?: LAVANDE
+        }
+    }
+
+    /** Couleur choisie : à poser avant [apply] (l'interface se reconstruit, comme pour le thème). */
+    var accent = Accent.LAVANDE
+
+    /** Couleurs d'Encre (charte commune) : bleu nuit en sombre, crème et cartes blanches en clair. */
     fun apply(t: Theme) {
         theme = if (t == Theme.AUTO) Theme.DARK else t
-        if (theme == Theme.LIGHT) {
-            BG = c(0xFFF5EFE6); RAIL = c(0xFFEBE2D4); SURFACE = c(0xFFFFFCF8); SURFACE2 = c(0xFFEFE6D9); SURFACE3 = c(0xFFE3D7C6)
-            STROKE = c(0xFFE0D3C1); TEXT = c(0xFF2B211A); TEXT2 = c(0xFF65574B); TEXT3 = c(0xFF857669)
-            ACCENT = c(0xFFB4532F); ACCENT_SOFT = c(0xFFF3DED3); ON_ACCENT = Color.WHITE
-            COOL = c(0xFF2C766A); COOL_SOFT = c(0xFFD9ECE7); ON_COOL = Color.WHITE
-            OK = c(0xFF2E7D4F); OK_SOFT = c(0xFFDCEFE2); WARN = c(0xFF94600F); WARN_SOFT = c(0xFFF6E7C8)
-            DANGER = c(0xFFB83A2E); DANGER_SOFT = c(0xFFF7DCD8); ON_DANGER = Color.WHITE
-            SCRIM = c(0x992B211A); DOCK = c(0xFF2B211A); DOCK_TEXT = c(0xFFF7F1E8); DOCK_TEXT2 = c(0xFFCBBFB2); DOCK_SURFACE = c(0xFF43372D)
-            RIPPLE = c(0x222B211A)
+        val clair = theme == Theme.LIGHT
+        if (clair) {
+            BG = c(0xFFF5F3EE); RAIL = c(0xFFFFFFFF); SURFACE = c(0xFFFFFFFF); SURFACE2 = c(0xFFEBE7DE); SURFACE3 = c(0xFFDDD8CC)
+            LINE = c(0xFFE7E2D7); STROKE = c(0xFFD5CFC1); TEXT = c(0xFF1B1D22); TEXT2 = c(0xFF454A55); TEXT3 = c(0xFF666B77)
+            OK = c(0xFF1B6AA8); WARN = c(0xFF94560A); HEAT = c(0xFF995400); DANGER = c(0xFFBF3F2C); ON_OK = Color.WHITE; ON_DANGER = Color.WHITE
+            SCRIM = c(0x6B14120C); DOCK = c(0xFF182131); DOCK_SURFACE = c(0xFF2B3549)
+            RIPPLE = c(0x1A1B1D22)
         } else {
-            BG = c(0xFF13110F); RAIL = c(0xFF0D0C0A); SURFACE = c(0xFF1D1A17); SURFACE2 = c(0xFF28241F); SURFACE3 = c(0xFF342E28)
-            STROKE = c(0xFF3A332C); TEXT = c(0xFFF3ECE3); TEXT2 = c(0xFFB6AB9E); TEXT3 = c(0xFF8C8175)
-            ACCENT = c(0xFFE0915F); ACCENT_SOFT = c(0xFF3A2A1F); ON_ACCENT = c(0xFF22140A)
-            COOL = c(0xFF7CC4B4); COOL_SOFT = c(0xFF1E302C); ON_COOL = c(0xFF0E1F1B)
-            OK = c(0xFF6FCF97); OK_SOFT = c(0xFF1C2F23); WARN = c(0xFFE9B860); WARN_SOFT = c(0xFF3A2E17)
-            DANGER = c(0xFFF06A5E); DANGER_SOFT = c(0xFF3D1D1A); ON_DANGER = c(0xFF2A0F0C)
-            SCRIM = c(0xCC000000); DOCK = c(0xFF2A2520); DOCK_TEXT = c(0xFFF3ECE3); DOCK_TEXT2 = c(0xFFB6AB9E); DOCK_SURFACE = c(0xFF3B342D)
-            RIPPLE = c(0x33FFFFFF)
+            BG = c(0xFF0B0F17); RAIL = c(0xFF0F1520); SURFACE = c(0xFF141B28); SURFACE2 = c(0xFF1E2737); SURFACE3 = c(0xFF2B3549)
+            LINE = c(0xFF1E2737); STROKE = c(0xFF2B3549); TEXT = c(0xFFE7EBF3); TEXT2 = c(0xFFAAB3C5); TEXT3 = c(0xFF8A94AA)
+            OK = c(0xFF63B3ED); WARN = c(0xFFEFB36B); HEAT = c(0xFFF0A64A); DANGER = c(0xFFEF7D6B); ON_OK = c(0xFF071824); ON_DANGER = c(0xFF2A0D05)
+            SCRIM = c(0x9E030509); DOCK = c(0xFF182131); DOCK_SURFACE = c(0xFF2B3549)
+            RIPPLE = c(0x26FFFFFF)
         }
+        DOCK_TEXT = c(0xFFE7EBF3); DOCK_TEXT2 = c(0xFFAAB3C5)
+        ACCENT = accent.couleur(!clair); ON_ACCENT = accent.dessus(!clair)
+        // Bleu ciel d'Encre : « réussi » et tout ce qui est froid ou mécanique (vitesse, balance). Aucun vert.
+        COOL = OK; ON_COOL = ON_OK
+        // Fonds teintés d'Encre : 14 % de la couleur sur la carte.
+        ACCENT_SOFT = melange(ACCENT, SURFACE, 0.14f); OK_SOFT = melange(OK, SURFACE, 0.14f); COOL_SOFT = OK_SOFT
+        WARN_SOFT = melange(WARN, SURFACE, 0.14f); DANGER_SOFT = melange(DANGER, SURFACE, 0.14f); HEAT_SOFT = melange(HEAT, SURFACE, 0.14f)
+    }
+
+    /** [k] de la couleur [a] posé sur [b] (le color-mix d'Encre). */
+    fun melange(a: Int, b: Int, k: Float): Int {
+        fun ch(s: Int) = Math.round(((a shr s) and 0xFF) * k + ((b shr s) and 0xFF) * (1 - k))
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    init {
+        apply(Theme.DARK)
     }
 
     /** Thème à afficher maintenant : en automatique, clair de 7 h à 20 h. */
@@ -108,16 +146,15 @@ object Ui {
         return if (h in 7..19) Theme.LIGHT else Theme.DARK
     }
 
-    var LIGHT: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL); private set
-    var THIN: Typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL); private set
+    // Les trois polices d'Encre (licence SIL OFL, voir assets/fonts) : Archivo pour le texte, DM Serif Display
+    // pour les titres et les grands chiffres, DM Mono pour les petits libellés en capitales.
     var REGULAR: Typeface = Typeface.create("sans-serif", Typeface.NORMAL); private set
     var MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); private set
     var BOLD: Typeface = Typeface.create("sans-serif", Typeface.BOLD); private set
-    /** Titres : DM Serif Display (licence SIL OFL, voir assets/fonts/OFL-DMSerifDisplay.txt). */
     var SERIF: Typeface = Typeface.SERIF; private set
-    /** Marque Camybrith Cooking : Poppins (licence SIL OFL, voir assets/fonts/OFL.txt). */
-    var BRAND_BOLD: Typeface = Typeface.DEFAULT_BOLD; private set
-    var BRAND_LIGHT: Typeface = Typeface.create("sans-serif-light", Typeface.NORMAL); private set
+    /** Grands chiffres : DM Serif Display aux chiffres de même largeur, un compte à rebours ne tremble pas. */
+    var CHIFFRE: Typeface = Typeface.SERIF; private set
+    var MONO: Typeface = Typeface.MONOSPACE; private set
 
     /** Facteur d'échelle : 1 unité = 1 px sur un écran 1024×600. */
     var scale = 1f
@@ -134,10 +171,24 @@ object Ui {
         } catch (_: Exception) {
             fallback
         }
+        REGULAR = font("Archivo-Regular", REGULAR)
+        MEDIUM = font("Archivo-SemiBold", MEDIUM)
+        BOLD = font("Archivo-Bold", BOLD)
         SERIF = font("DMSerifDisplay-Regular", Typeface.SERIF)
-        BRAND_BOLD = font("Poppins-Bold", Typeface.DEFAULT_BOLD)
-        BRAND_LIGHT = font("Poppins-Light", Typeface.create("sans-serif-light", Typeface.NORMAL))
+        CHIFFRE = font("DMSerifChiffres-Regular", Typeface.SERIF)
+        MONO = font("DMMono-Medium", Typeface.MONOSPACE)
     }
+
+    /** Formes d'Encre : cartes 14 px sur les sites, un peu plus ici (l'écran du robot est plus grand). */
+    const val R_CARTE = 16f
+    const val R_BOUTON = 12f
+    const val R_FEUILLE = 22f
+
+    /** Fond d'une carte : plein, avec son trait fin. */
+    fun carte(radius: Float = R_CARTE, bord: Int = LINE, largeur: Float = 1f): GradientDrawable = round(SURFACE, radius, bord, largeur)
+
+    /** Fond d'une fenêtre au centre de l'écran. */
+    fun feuille(color: Int = SURFACE): GradientDrawable = round(color, R_FEUILLE, STROKE, 1f)
 
     /** Son d'appui, branché par MainActivity selon les réglages. */
     @JvmStatic
@@ -175,9 +226,9 @@ object Ui {
     fun title(c: Context, s: CharSequence = "", size: Float = 28f, color: Int = TEXT): TextView =
         text(c, s, size, color, SERIF).apply { includeFontPadding = true }
 
-    /** Petit intitulé en capitales espacées. */
+    /** Petit intitulé en capitales espacées, en DM Mono. */
     fun label(c: Context, s: String, color: Int = TEXT2, size: Float = 13f): TextView =
-        text(c, s.uppercase(), size, color, MEDIUM).apply { letterSpacing = 0.1f }
+        text(c, s.uppercase(), size, color, MONO).apply { letterSpacing = 0.08f }
 
     fun ellipsize(t: TextView, lines: Int = 1): TextView {
         t.maxLines = lines
@@ -232,14 +283,14 @@ object Ui {
 
     enum class Style { PRIMARY, SECONDARY, DANGER, GHOST, COOL, DOCK }
 
-    /** Bouton en pilule avec icône facultative. */
+    /** Bouton d'Encre (coins de 12) avec icône facultative ; rond s'il n'a ni texte ni largeur. */
     fun button(c: Context, label: String, style: Style = Style.SECONDARY, icon: Icon.Kind? = null,
                height: Int = 56, textSize: Float = 18f, iconAfter: Boolean = false, onClick: (View) -> Unit): LinearLayout {
         val (bg, fg) = when (style) {
             Style.PRIMARY -> ACCENT to ON_ACCENT
             Style.SECONDARY -> SURFACE2 to TEXT
             Style.DANGER -> DANGER to ON_DANGER
-            Style.GHOST -> Color.TRANSPARENT to TEXT2
+            Style.GHOST -> Color.TRANSPARENT to TEXT
             Style.COOL -> COOL to ON_COOL
             Style.DOCK -> DOCK_SURFACE to DOCK_TEXT
         }
@@ -247,8 +298,12 @@ object Ui {
         row.minimumHeight = u(height)
         row.minimumWidth = u(height)
         row.setPadding(if (label.isEmpty()) 0 else u(20), 0, if (label.isEmpty()) 0 else u(20), 0)
-        val base = if (style == Style.GHOST) round(Color.TRANSPARENT, height / 2f, STROKE, 1.5f) else round(bg, height / 2f)
-        row.background = pressable(base, height / 2f)
+        val base = when (style) {
+            Style.GHOST -> round(Color.TRANSPARENT, R_BOUTON, STROKE, 1.5f)
+            Style.SECONDARY -> round(bg, R_BOUTON, STROKE, 1f)
+            else -> round(bg, R_BOUTON)
+        }
+        row.background = pressable(base, R_BOUTON)
         val iconView = icon?.let { Icon(c, it, fg) }
         val lpIcon = LinearLayout.LayoutParams(u(textSize * 1.25f), u(textSize * 1.25f))
         if (iconView != null && !iconAfter) {
@@ -293,13 +348,13 @@ object Ui {
 
     /** Puce sélectionnable (filtres, choix) : pleine quand elle est choisie. */
     fun toggleChip(c: Context, label: String, selected: Boolean, icon: Icon.Kind? = null, onClick: () -> Unit): LinearLayout {
-        val fg = if (selected) BG else TEXT
+        val fg = if (selected) ON_ACCENT else TEXT2
         val row = horizontal(c, Gravity.CENTER)
-        row.setPadding(u(17), 0, u(17), 0)
+        row.setPadding(u(14), 0, u(14), 0)
         row.minimumHeight = u(42)
-        row.background = pressable(if (selected) round(TEXT, 40f) else round(SURFACE, 40f, STROKE, 1.2f), 40f)
+        row.background = pressable(if (selected) round(ACCENT, 40f) else round(SURFACE, 40f, STROKE, 1.2f), 40f)
         if (icon != null) row.addView(Icon(c, icon, fg), LinearLayout.LayoutParams(u(18), u(18)).apply { rightMargin = u(7) })
-        row.addView(text(c, label, 16f, fg, MEDIUM))
+        row.addView(text(c, label, 15.5f, fg, MEDIUM).apply { maxLines = 1 })
         row.isClickable = true
         row.tap { onClick() }
         return row
@@ -309,15 +364,14 @@ object Ui {
     fun segmented(c: Context, options: List<Pair<Icon.Kind?, String>>, selected: Int, height: Int = 46, onPick: (Int) -> Unit): LinearLayout {
         val box = horizontal(c)
         box.setPadding(u(4), u(4), u(4), u(4))
-        box.background = round(SURFACE2, (height + 8) / 2f)
+        box.background = round(if (dark) RAIL else SURFACE2, R_BOUTON + 3f, LINE, 1f)
         val items = ArrayList<LinearLayout>()
         // Le choix s'affiche tout de suite : l'écran n'est pas reconstruit après un appui.
         fun mark(pick: Int) {
             for ((i, b) in items.withIndex()) {
                 val on = i == pick
                 val fg = if (on) TEXT else TEXT2
-                b.background = if (on) round(SURFACE, height / 2f) else pressable(round(0, height / 2f), height / 2f)
-                b.elevation = if (on && !dark) uf(1.5f) else 0f
+                b.background = if (on) round(withAlpha(ACCENT, 0.22f), R_BOUTON, withAlpha(ACCENT, 0.38f), 1f) else pressable(round(0, R_BOUTON), R_BOUTON)
                 for (k in 0 until b.childCount) when (val v = b.getChildAt(k)) {
                     is TextView -> v.setTextColor(fg)
                     is Icon -> v.color = fg
@@ -339,8 +393,8 @@ object Ui {
         return box
     }
 
-    fun card(c: Context, radius: Float = 22f, color: Int = SURFACE): LinearLayout = vertical(c).apply {
-        background = round(color, radius)
+    fun card(c: Context, radius: Float = R_CARTE, color: Int = SURFACE): LinearLayout = vertical(c).apply {
+        background = round(color, radius, LINE, 1f)
         setPadding(u(18), u(16), u(18), u(16))
         lift(this)
     }
@@ -380,10 +434,10 @@ object Ui {
         else -> String.format("%d h %02d", m / 60, m % 60)
     }
 
-    /** Couleur liée à une température : tiède -> vert d'eau, chaud -> cuivre, très chaud -> rouge. */
+    /** Couleur liée à une température : tiède -> bleu ciel puis orange clair, chaud -> ambre, très chaud -> corail. */
     fun tempColor(c: Int): Int = when {
         c >= 100 -> DANGER
-        c >= 60 -> ACCENT
+        c >= 60 -> HEAT
         c >= 40 -> WARN
         else -> COOL
     }
@@ -391,18 +445,18 @@ object Ui {
     /** Couleur de repli stable pour une vignette de recette sans photo. */
     fun placeholderColors(seed: String): IntArray {
         val palette = if (dark) intArrayOf(
-            0xFF4A3424.toInt(), 0xFF3F3A26.toInt(), 0xFF2E3A2C.toInt(), 0xFF47302B.toInt(),
-            0xFF3E3324.toInt(), 0xFF2C3532.toInt(), 0xFF4A3B22.toInt(), 0xFF41302A.toInt(),
+            0xFF2B2A55.toInt(), 0xFF1F3350.toInt(), 0xFF47304A.toInt(), 0xFF4A3A2C.toInt(),
+            0xFF352C5C.toInt(), 0xFF253A5C.toInt(), 0xFF4B2F35.toInt(), 0xFF2A3247.toInt(),
         ) else intArrayOf(
-            0xFFE9C9A8.toInt(), 0xFFD7B98F.toInt(), 0xFFCFD9B8.toInt(), 0xFFE8BFAE.toInt(),
-            0xFFD9C6A5.toInt(), 0xFFC9D5C4.toInt(), 0xFFE6CFA0.toInt(), 0xFFDDB9A4.toInt(),
+            0xFFDCD7F7.toInt(), 0xFFCFE0F0.toInt(), 0xFFF3D6E3.toInt(), 0xFFF2DFC4.toInt(),
+            0xFFE4DDF5.toInt(), 0xFFD6E3EE.toInt(), 0xFFF5D9D0.toInt(), 0xFFE6E1D5.toInt(),
         )
         val i = Math.abs(seed.hashCode()) % palette.size
         return intArrayOf(palette[i], palette[(i + 3) % palette.size])
     }
 
     /** Encre posée sur une vignette sans photo. */
-    val placeholderInk: Int get() = if (dark) 0x38FFEBD2 else 0x59462D19
+    val placeholderInk: Int get() = if (dark) 0x3DE7EBF3 else 0x4D1B1D22
 
     fun initials(title: String): String {
         val words = title.split(' ', '-', '\'').filter { it.length > 2 }
@@ -425,5 +479,8 @@ object Ui {
     fun withAlpha(color: Int, alpha: Float): Int = (color and 0x00FFFFFF) or ((alpha * 255).toInt().coerceIn(0, 255) shl 24)
 }
 
-/** Comme setOnClickListener, avec le son d'appui. */
-fun View.tap(action: (View) -> Unit) = setOnClickListener { Ui.tapSound(); action(it) }
+/** Comme setOnClickListener, avec le son d'appui et le bouton qui s'enfonce sous le doigt. */
+fun View.tap(action: (View) -> Unit) {
+    Anim.appui(this)
+    setOnClickListener { Ui.tapSound(); action(it) }
+}

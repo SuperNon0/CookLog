@@ -50,7 +50,7 @@ interface EditorHost {
     fun publish(recipe: Recipe, image: File?)
     /** Retire du catalogue la recette d'identifiant [recipeId] (préfixe « tm- » compris). */
     fun unpublish(recipeId: String)
-    /** Police de l'appli (« Poppins-Bold.ttf »…), null si absente. */
+    /** Police de l'appli (« Archivo-Bold.ttf »…), null si absente. */
     fun font(name: String): ByteArray?
     fun log(message: String)
 }

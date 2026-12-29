@@ -31,8 +31,8 @@ import kotlin.math.sin
  * que règle le bouton rotatif.
  */
 class ValueCard(c: Context, label: String, icon: Icon.Kind) : LinearLayout(c) {
-    private val valueView = Ui.text(c, "", 74f, Ui.TEXT, Ui.LIGHT).apply { maxLines = 1 }
-    private val unitView = Ui.text(c, "", 24f, Ui.TEXT2, Ui.LIGHT)
+    private val valueView = Ui.text(c, "", 74f, Ui.TEXT, Ui.CHIFFRE).apply { maxLines = 1 }
+    private val unitView = Ui.text(c, "", 24f, Ui.TEXT2, Ui.CHIFFRE)
     private val subView = Ui.ellipsize(Ui.text(c, "", 15f, Ui.TEXT2))
     private val iconView = Icon(c, icon, Ui.TEXT2)
     private val knobTag = Ui.label(c, tr("Molette"), Ui.ACCENT, 11f)
@@ -99,7 +99,7 @@ class ValueCard(c: Context, label: String, icon: Icon.Kind) : LinearLayout(c) {
     }
 
     private fun refreshBg() {
-        background = Ui.round(Ui.SURFACE, 24f, if (isSel) Ui.ACCENT else Ui.SURFACE, 2.5f)
+        background = Ui.carte(bord = if (isSel) Ui.ACCENT else Ui.LINE, largeur = if (isSel) 2.5f else 1f)
         iconView.color = if (isSel) Ui.ACCENT else Ui.TEXT2
         knobTag.visibility = if (isSel) VISIBLE else GONE
     }
@@ -266,7 +266,7 @@ class TempRing(c: Context) : View(c) {
             canvas.drawLine(cx + (r1 * Math.cos(a)).toFloat(), cy + (r1 * Math.sin(a)).toFloat(),
                 cx + (r2 * Math.cos(a)).toFloat(), cy + (r2 * Math.sin(a)).toFloat(), arc)
         }
-        text.typeface = Ui.LIGHT
+        text.typeface = Ui.CHIFFRE
         text.color = Ui.TEXT
         text.textSize = size * (if (center.length > 4) 0.2f else 0.27f)
         canvas.drawText(center, cx, cy + size * 0.07f, text)
@@ -338,7 +338,7 @@ class HoldButton(c: Context, label: String, private val onDown: () -> Unit, priv
         setGravity(Gravity.CENTER)
         setPadding(Ui.u(20), 0, Ui.u(20), 0)
         minimumHeight = Ui.u(52)
-        background = Ui.round(0, 26f, Ui.STROKE, 1.5f)
+        background = Ui.round(0, Ui.R_BOUTON, Ui.STROKE, 1.5f)
         icon = Icon(c, Icon.Kind.BOLT, Ui.WARN)
         addView(icon, LayoutParams(Ui.u(22), Ui.u(22)).apply { rightMargin = Ui.u(8) })
         text = Ui.text(c, label, 17f, Ui.TEXT, Ui.MEDIUM)
@@ -350,13 +350,13 @@ class HoldButton(c: Context, label: String, private val onDown: () -> Unit, priv
         if (!isEnabled) return false
         when (e.action) {
             MotionEvent.ACTION_DOWN -> {
-                background = Ui.round(Ui.WARN, 26f)
+                background = Ui.round(Ui.WARN, Ui.R_BOUTON)
                 text.setTextColor(Ui.BG)
                 icon.color = Ui.BG
                 onDown()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                background = Ui.round(0, 26f, Ui.STROKE, 1.5f)
+                background = Ui.round(0, Ui.R_BOUTON, Ui.STROKE, 1.5f)
                 text.setTextColor(Ui.TEXT)
                 icon.color = Ui.WARN
                 onUp()
@@ -618,7 +618,7 @@ class RecipeCard(c: Context, private val photoHeight: Int) : LinearLayout(c) {
 
     init {
         orientation = VERTICAL
-        background = Ui.round(Ui.SURFACE, 18f)
+        background = Ui.carte()
         clipToOutline = true
         Ui.lift(this, 2f)
         photoBox.addView(plate, Ui.flp(Ui.u(photoHeight * 0.34f), Ui.u(photoHeight * 0.34f), Gravity.CENTER))

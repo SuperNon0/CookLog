@@ -163,6 +163,10 @@ data class Step(
     val needsReview: Boolean = false,
     /** Seulement sans [machine] ni [weigh]. */
     val timer: StepTimer? = null,
+    /** Partie de la recette (« Crème »), vide sans partie. */
+    val part: String = "",
+    /** Place dans la recette d'origine, « 1.4 » : quatrième étape de la première partie. Vide si sans objet. */
+    val ref: String = "",
 )
 
 data class Recipe(
@@ -185,9 +189,18 @@ data class Recipe(
     /** Note moyenne sur 5 et nombre de notes sur monsieur-cuisine.com (0 : aucune). */
     val rating: Double = 0.0,
     val ratingCount: Int = 0,
+    /** Multiplicateur proposé par la recette (RecipeLog), modifiable sur la fiche. */
+    val multiplier: Double = 1.0,
 ) {
     val machineSteps: Int get() = steps.count { it.machine != null }
     val allIngredients: List<Ingredient> get() = ingredients.flatMap { it.items }
+
+    /** L'étape [i] commence une partie : autre partie que l'étape d'avant. */
+    fun startsPart(i: Int): Boolean {
+        val s = steps.getOrNull(i) ?: return false
+        val prev = steps.getOrNull(i - 1) ?: return true
+        return s.part != prev.part || s.ref.substringBefore('.') != prev.ref.substringBefore('.')
+    }
 }
 
 /** Format de fichier « toque-recettes-1 » (JSON lisible et éditable). */
@@ -230,9 +243,11 @@ object RecipeCodec {
             s.weigh?.let { w -> m["weigh"] = linkedMapOf("label" to w.label, "grams" to w.grams) }
             s.timer?.let { t -> m["timer"] = linkedMapOf("seconds" to t.seconds) }
             if (s.needsReview) m["needsReview"] = true
+            if (s.part.isNotEmpty()) m["part"] = s.part
+            if (s.ref.isNotEmpty()) m["ref"] = s.ref
             m
         },
-    )
+    ).also { if (r.multiplier != 1.0) it["multiplier"] = r.multiplier }
 
     fun fromMap(m: Map<String, Any?>, fallbackSource: RecipeSource = RecipeSource.IMPORTED): Recipe? {
         val title = m.str("title")?.trim().orEmpty()
@@ -261,7 +276,7 @@ object RecipeCodec {
             val w = s["weigh"]?.obj()?.let { parseWeigh(it) }
             val timer = if (mc == null && w == null) s["timer"]?.obj()?.let { parseTimer(it) } else null
             if (text.isEmpty() && mc == null && timer == null) null
-            else Step(text, mc, w, s.bool("needsReview") ?: false, timer)
+            else Step(text, mc, w, s.bool("needsReview") ?: false, timer, s.str("part").orEmpty(), s.str("ref").orEmpty())
         }
         return Recipe(
             id = id,
@@ -281,6 +296,7 @@ object RecipeCodec {
             author = m.str("author")?.trim().orEmpty(),
             rating = (m.double("rating") ?: 0.0).coerceIn(0.0, 5.0),
             ratingCount = (m.int("ratingCount") ?: 0).coerceAtLeast(0),
+            multiplier = Scaling.clamp(m.double("multiplier") ?: 1.0),
         )
     }
 

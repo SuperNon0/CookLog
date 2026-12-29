@@ -2,7 +2,7 @@
 
 🇫🇷 Français, puis 🇬🇧 English.
 
-## À venir · Next
+## 1.7.0
 
 ### CookLog
 
@@ -16,6 +16,13 @@
   changent pas. Une pesée de plus de 5000 g est signalée.
 * **Limites plus strictes**, celles de la notice : 10 min au-delà de la vitesse 6, 2 min pour Mixer et
   Smoothie, Mijoter de 60 à 95 °C, Fermenter de 37 à 50 °C, riz 40 min.
+* **Onglet RecipeLog** : les recettes du dossier CookLog de ton site RecipeLog, avec leurs parties,
+  gardées sur le robot pour marcher sans Internet. Liaison par QR code dans les Réglages.
+* **Créer et modifier** ces recettes sur le robot, les **ouvrir sur le robot** depuis RecipeLog et y
+  voir l'état de la cuisson. Rien ne démarre à distance.
+* **Nouveau style**, celui des sites de Noë : bleu nuit ou crème, cinq couleurs au choix, nouveau logo
+  (la cocotte à moustache), qui se dessine pendant les chargements. Les explications s'ouvrent avec
+  un bouton « ? ».
 
 ### 🇬🇧 English
 
@@ -28,6 +35,12 @@
   above 5000 g is flagged.
 * **Stricter limits**, from the manual: 10 min above speed 6, 2 min for Blend and Smoothie, Slow cook 60
   to 95 °C, Ferment 37 to 50 °C, rice 40 min.
+* **RecipeLog tab**: the recipes in the CookLog folder of your RecipeLog site, with their parts, kept
+  on the robot to work offline. Linked with a QR code in Settings.
+* **Create and edit** these recipes on the robot, **open them on the robot** from RecipeLog and see the
+  cooking status there. Nothing starts remotely.
+* **New style**, the one of Noë's sites: night blue or cream, five colours to choose from, and a new
+  logo that draws itself while loading. Explanations open with a "?" button.
 
 ## 1.6.0
 

@@ -11,6 +11,7 @@ import app.toque.core.i18n.I18n
 import app.toque.core.machine.TemperatureTable
 import app.toque.machine.MachineClient
 import app.toque.recipes.Fridge
+import app.toque.recipes.RecipeLogLink
 import app.toque.recipes.RecipeRepo
 import app.toque.recipes.WebEditor
 import app.toque.ui.MainActivity
@@ -25,12 +26,17 @@ class ToqueApp : Application() {
     val recipes: RecipeRepo by lazy { RecipeRepo(this) }
     val fridge: Fridge by lazy { Fridge(this) }
     val homeAssistant: HomeAssistant by lazy { HomeAssistant(this) }
+    val recipeLog: RecipeLogLink by lazy { RecipeLogLink(this) }
 
     /** Minuteur d'une étape sans le robot ; gardé ici pour survivre à un changement d'écran ou de thème. */
     val timer = app.toque.core.recipes.KitchenTimer { android.os.SystemClock.elapsedRealtime() }
 
     /** Recette guidée affichée et son étape (pour MQTT) ; null hors de l'écran de recette. */
     @Volatile var cooking: Pair<app.toque.core.recipes.Recipe, Int>? = null
+    /** Multiplicateur de la recette affichée. */
+    @Volatile var cookingFactor = 1.0
+    /** Dernier programme du Smart lancé : son nom et sa clé (« mijoter »). */
+    @Volatile var launchedProgram: Pair<String, String>? = null
     /** Dernière anomalie du compilateur repérée (vide si aucune) : affichée par l'interface. */
     @Volatile var compilerProblem = ""
     val compilerWatch: CompilerWatch by lazy { CompilerWatch(log) { what -> compilerProblem = what; compilerListener?.invoke(what) } }
@@ -67,6 +73,7 @@ class ToqueApp : Application() {
         TimeSync.start(this, prefs, log)
         if (prefs.editorEnabled) WebEditor.apply(this)
         homeAssistant.restart()
+        recipeLog.restart()
         // Version prudente (tout interprété) : rien à surveiller.
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_VM_SAFE_MODE == 0 && !CompileGuard.compiling) compilerWatch.start()
     }

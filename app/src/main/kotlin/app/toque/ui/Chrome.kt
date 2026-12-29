@@ -30,6 +30,7 @@ import app.toque.core.machine.TemperatureTable
 enum class Section(val icon: Icon.Kind, private val fr: String, private val menuKey: String? = null) {
     HOME(Icon.Kind.HOME, trKey("Accueil")),
     RECIPES(Icon.Kind.BOOK, trKey("Recettes")),
+    RECIPELOG(Icon.Kind.PLATE, trKey("RecipeLog")),
     THERMOMIX(Icon.Kind.HAT, trKey("Thermomix")),
     MANUAL(Icon.Kind.POT, trKey("Cuisson"), trKey("Cuisson (menu)")),
     PROGRAMS(Icon.Kind.GRID, trKey("Programmes")),
@@ -92,8 +93,8 @@ class NavRail(private val a: MainActivity) : LinearLayout(a) {
             if (s == Section.SETTINGS) addView(View(a), LayoutParams(1, 0, 1f))
             val item = item(s)
             items[s] = item
-            // Sept entrées dans 600 unités de haut : 60 + 3 chacune.
-            addView(item, LayoutParams(Ui.u(74), Ui.u(60)).apply { topMargin = Ui.u(3) })
+            // Huit entrées dans 600 unités de haut : 56 + 3 chacune.
+            addView(item, LayoutParams(Ui.u(74), Ui.u(56)).apply { topMargin = Ui.u(3) })
         }
     }
 

@@ -22,6 +22,8 @@ import android.widget.TextView
 import app.toque.Prefs
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
+import app.toque.core.recipelog.RlDraft
+import app.toque.core.recipelog.RlRecipes
 import app.toque.core.recipes.Cookidoo
 import app.toque.core.recipes.RecipeFilter
 import app.toque.core.recipes.SearchIndex
@@ -45,17 +47,41 @@ class RecipesScreen(
     a: MainActivity,
     private var focusSearch: Boolean = false,
     favorites: Boolean = false,
-    /** Onglet des recettes Thermomix converties ; sinon, catalogue Lidl seul. */
-    private val thermomix: Boolean = false,
+    private val origin: Origin = Origin.LIDL,
 ) : Screen(a) {
+    /** Catalogue Lidl, recettes du site RecipeLog, ou recettes Thermomix converties : un onglet chacun. */
+    enum class Origin { LIDL, RECIPELOG, THERMOMIX }
+
+    private val thermomix = origin == Origin.THERMOMIX
+    private val recipelog = origin == Origin.RECIPELOG
+    private val link get() = a.app.recipeLog
     override val title = when {
+        recipelog -> tr("RecipeLog")
         thermomix -> tr("Recettes Thermomix")
         favorites -> tr("Favoris")
         else -> tr("Recettes")
     }
-    override val section = if (thermomix) Section.THERMOMIX else Section.RECIPES
+    override val section = when (origin) {
+        Origin.LIDL -> Section.RECIPES
+        Origin.RECIPELOG -> Section.RECIPELOG
+        Origin.THERMOMIX -> Section.THERMOMIX
+    }
+    override val subtitle: String
+        get() = when {
+            !recipelog -> ""
+            link.syncing -> tr("Synchronisation…")
+            !link.linked -> if (a.app.recipes.index.entries.any { it.id.startsWith(RlRecipes.ID_PREFIX) }) tr("Non relié : copie gardée sur le robot") else ""
+            link.problem.isNotEmpty() -> link.problem
+            a.prefs.recipelogSyncMs > 0 -> tr("À jour le %s", java.text.SimpleDateFormat("dd/MM HH:mm", I18n.locale).format(java.util.Date(a.prefs.recipelogSyncMs)))
+            else -> ""
+        }
 
-    private val base = if (thermomix) RecipeFilter(idPrefix = Cookidoo.ID_PREFIX) else RecipeFilter(excludePrefix = Cookidoo.ID_PREFIX)
+    private val base = when (origin) {
+        Origin.RECIPELOG -> RecipeFilter(idPrefix = RlRecipes.ID_PREFIX)
+        Origin.THERMOMIX -> RecipeFilter(idPrefix = Cookidoo.ID_PREFIX)
+        // Les favoris de RecipeLog restent avec les autres favoris.
+        Origin.LIDL -> RecipeFilter(excludePrefixes = if (favorites) listOf(Cookidoo.ID_PREFIX) else listOf(Cookidoo.ID_PREFIX, RlRecipes.ID_PREFIX))
+    }
     private var filter = base.copy(favoritesOnly = favorites)
     private var query = ""
     private var results: List<SearchIndex.Hit> = emptyList()
@@ -72,6 +98,9 @@ class RecipesScreen(
     /** La grille arrive case par case en ouvrant la page, pas au retour d'une fiche ni pendant la recherche. */
     private var arrivee = false
     private lateinit var attente: LinearLayout
+    private var unsubLink: (() -> Unit)? = null
+    private lateinit var newButton: LinearLayout
+    private lateinit var linkButton: LinearLayout
     private val runSearch = Runnable { search() }
 
     override fun build(): View {
@@ -119,6 +148,17 @@ class RecipesScreen(
         bar.addView(field, LinearLayout.LayoutParams(0, Ui.u(58), 1f))
         count = Ui.text(c, "", 15.5f, Ui.TEXT2)
         bar.addView(count, Ui.lp(Ui.WRAP, Ui.WRAP, l = 16))
+        newButton = Ui.button(c, tr("Nouvelle"), Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 54, textSize = 17f) {
+            a.push(RecipeEditScreen(a, RlDraft()))
+        }
+        if (recipelog) {
+            bar.addView(newButton, Ui.lp(Ui.WRAP, Ui.WRAP, l = 14))
+            val sync = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.SYNC, height = 54) {
+                if (link.linked) link.syncNow() else openLinkSettings()
+            }
+            sync.contentDescription = tr("Synchroniser")
+            bar.addView(sync, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
+        }
         root.addView(bar)
 
         val scroller = HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
@@ -156,6 +196,9 @@ class RecipesScreen(
         empty.addView(Ui.badge(c, Icon.Kind.BOOK, Ui.TEXT3, Ui.SURFACE2, 64))
         emptyText = Ui.text(c, "", 18f, Ui.TEXT2).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.22f) }
         empty.addView(emptyText, Ui.lp(Ui.u(600), Ui.WRAP, t = 16))
+        linkButton = Ui.button(c, tr("Relier à RecipeLog"), Ui.Style.PRIMARY, Icon.Kind.LINK, height = 56) { openLinkSettings() }
+        linkButton.visibility = View.GONE
+        empty.addView(linkButton, Ui.lp(Ui.WRAP, Ui.WRAP, t = 18))
         body.addView(empty, Ui.flp())
         attente = Ui.vertical(c, Gravity.CENTER)
         attente.addView(LogoView(c, boucle = true), LinearLayout.LayoutParams(Ui.u(96), Ui.u(96)))
@@ -164,6 +207,11 @@ class RecipesScreen(
         body.addView(attente, Ui.flp())
         root.addView(body, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         return root
+    }
+
+    private fun openLinkSettings() {
+        a.open(Section.SETTINGS)
+        (a.root(Section.SETTINGS) as? SettingsScreen)?.showRecipeLog()
     }
 
     /** Donne la main à la recherche (depuis l'accueil). */
@@ -184,6 +232,11 @@ class RecipesScreen(
         chips.removeAllViews()
         fun chip(label: String, selected: Boolean, f: RecipeFilter, icon: Icon.Kind? = null) {
             chips.addView(Ui.toggleChip(c, label, selected, icon) { filter = f; buildChips(); search() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 9))
+        }
+        if (recipelog) for (d in link.store.drafts()) {
+            // Pas encore dans RecipeLog : un appui le rouvre pour l'envoyer.
+            chips.addView(Ui.toggleChip(c, tr("Brouillon : %s", d.title.trim().ifEmpty { tr("sans nom") }.take(30)), false, Icon.Kind.WARNING) { a.push(RecipeEditScreen(a, d)) },
+                Ui.lp(Ui.WRAP, Ui.WRAP, r = 9))
         }
         chip(tr("Toutes"), filter == base, base)
         if (thermomix) {
@@ -218,9 +271,14 @@ class RecipesScreen(
         val repo = a.app.recipes
         val none = repo.loaded && repo.count == 0
         attente.visibility = if (repo.loaded) View.GONE else View.VISIBLE
+        val noneHere = recipelog && repo.loaded && repo.index.entries.none { it.id.startsWith(RlRecipes.ID_PREFIX) }
+        linkButton.visibility = if (noneHere && !link.linked) View.VISIBLE else View.GONE
+        newButton.visibility = if (link.canWrite) View.VISIBLE else View.GONE
         count.text = if (results.isEmpty()) "" else if (results.size == 1) tr("1 recette") else tr("%s recettes", String.format(I18n.locale, "%,d", results.size))
         empty.visibility = if (results.isEmpty() && repo.loaded) View.VISIBLE else View.GONE
         emptyText.text = when {
+            noneHere && !link.linked -> tr("Vos recettes du dossier CookLog de RecipeLog s'afficheront ici, même sans Internet.")
+            noneHere -> tr("Pas encore de recette dans le dossier CookLog de RecipeLog.")
             none && a.prefs.mode == Prefs.Mode.HARDWARE ->
                 tr("Les recettes Lidl apparaîtront après la première synchronisation.\nRéglages › Recettes Lidl › Synchroniser.")
             none -> tr("Les recettes Lidl apparaîtront après la première synchronisation, une fois CookLog installé sur le robot.")
@@ -233,11 +291,14 @@ class RecipesScreen(
         buildChips()
         search()
         unsub = a.app.recipes.onChange { buildChips(); search() }
+        if (recipelog) unsubLink = link.onChange { a.refreshTitle(); buildChips(); refreshEmpty() }
         if (focusSearch) showKeyboard()
     }
 
     override fun onHide() {
         unsub?.invoke()
+        unsubLink?.invoke()
+        unsubLink = null
     }
 
     /** Appelé quand la page s'ouvre depuis le menu (et non par « retour »). */

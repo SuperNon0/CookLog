@@ -340,3 +340,205 @@ class CapturesInterface : Captures() {
     @Test
     fun sombre() = tour("dark")
 }
+
+/** Liaison RecipeLog avec un faux site : QR code, onglet, parties, modification, conflit, ordre et état. */
+class CapturesRecipeLog : Captures() {
+    private val key = "clk_" + "k".repeat(43)
+
+    /** Faux site qui suit le contrat v1 ; rien ne sort de la machine. */
+    private inner class Site : app.toque.core.recipelog.RlTransport {
+        val recipes = java.util.concurrent.ConcurrentSkipListMap<Int, String>()
+        val orders = java.util.concurrent.LinkedBlockingQueue<String>()
+        val results = java.util.Collections.synchronizedList(ArrayList<String>())
+        val states = java.util.Collections.synchronizedList(ArrayList<String>())
+        val bodies = java.util.Collections.synchronizedList(ArrayList<String>())
+        @Volatile var accepted = false
+        @Volatile var offline = false
+        @Volatile var rights = """"lire","ecrire","etat","piloter""""
+
+        override fun send(r: app.toque.core.recipelog.RlRequest): app.toque.core.recipelog.RlResponse {
+            if (offline) throw java.net.ConnectException("hors ligne")
+            fun ok(b: String, code: Int = 200) = app.toque.core.recipelog.RlResponse(code, b)
+            val path = r.url.substringAfter("https://noe.example.cc/api/cooklog/v1").substringBefore('?')
+            if (path.startsWith("/liaison")) return when {
+                r.method == "POST" -> ok("""{"code":"K7M4Q9TX","secret":"${"s".repeat(32)}","url":"https://noe.example.cc/cooklog/relier?code=K7M4Q9TX"}""", 201)
+                accepted -> ok("""{"etat":"relie","cle":"$key","robot":"rbt_12"}""")
+                else -> ok("""{"etat":"attente"}""", 202)
+            }
+            if (r.headers["Authorization"] != "Bearer $key") return ok("""{"erreur":"cle"}""", 401)
+            val id = path.substringAfterLast('/').toIntOrNull()
+            return when {
+                path == "/moi" -> ok("""{"site":{"nom":"RecipeLog de Noë"},"droits":[$rights],"dossier":{"id":41,"nom":"CookLog"}}""")
+                path == "/recettes" && r.method == "GET" -> ok("""{"maintenant":"2026-12-29T15:40:00.000Z","recettes":[${recipes.keys.joinToString(",") { """{"id":$it,"version":${version(it)}}""" }}],
+                    "ids":[${recipes.keys.joinToString(",")}],"total":${recipes.size}}""")
+                path == "/recettes" -> { bodies += r.body!!; recipes[900] = stored(900, 1, r.body!!); ok(recipes[900]!!, 201) }
+                path.startsWith("/recettes/") && r.method == "PUT" -> {
+                    bodies += r.body!!
+                    if (r.headers["If-Match"] != "\"${version(id!!)}\"") ok("""{"erreur":"conflit","serveur":${recipes[id]}}""", 409)
+                    else { recipes[id] = stored(id, version(id) + 1, r.body!!); ok(recipes[id]!!) }
+                }
+                path.startsWith("/recettes/") -> recipes[id]?.let { if (r.headers["If-None-Match"] == "\"${version(id!!)}\"") ok("", 304) else ok(it) } ?: ok("{}", 404)
+                path == "/commandes" -> { val o = orders.poll(300, TimeUnit.MILLISECONDS); ok("""{"commandes":[${o ?: ""}]}""") }
+                path.endsWith("/resultat") -> { results += r.body!!; ok("{}") }
+                path == "/etat" -> { states += r.body!!; ok("", 204) }
+                else -> ok("{}", 404)
+            }
+        }
+
+        fun version(id: Int) = Regex("\"version\":(\\d+)").find(recipes[id]!!)!!.groupValues[1].toInt()
+        private fun stored(id: Int, version: Int, body: String) = """{"id":$id,"version":$version,""" + body.substring(1)
+    }
+
+    private fun waitFor(what: String, ok: () -> Boolean) {
+        for (i in 0 until 400) { if (ok()) return; ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS); Thread.sleep(25) }
+        org.junit.Assert.fail("attendu : $what")
+    }
+
+    private fun call(o: Any, name: String, vararg args: Any?) = o.javaClass.declaredMethods.first { it.name == name && it.parameterCount == args.size }
+        .apply { isAccessible = true }.invoke(o, *args)
+    private fun field(o: Any, name: String): Any? = o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o)
+
+    @Test
+    fun tour() {
+        val a = activity { p ->
+            p.theme = "light"; p.language = "fr"
+            app.toque.core.i18n.I18n.select("fr")
+            p.robot = "smart"; p.guidedRecipe = ""
+        }
+        val site = Site()
+        val m = { t: String, g: Int, i: Int -> """{"text":"Verser : $t.","weigh":{"label":"$t","grams":$g,"ingredient":$i}}""" }
+        fun cook(text: String, program: String, s: Int, c: Int, speed: Int = 0, reverse: Boolean = false) =
+            """{"text":"$text","machine":{"program":"$program","seconds":$s,"speed":$speed,"tempC":$c,"reverse":$reverse,"accessory":"blade","pulses":0,"preheat":false}}"""
+        site.recipes[812] = """{"id":812,"version":7,"title":"Riz au lait vanille","category":"Desserts","tags":["CookLog"],"servings":4,"multiplier":2,"totalMinutes":49,"notes":"Riz rond uniquement.",
+            "ingredients":["800 g Lait entier","120 g Riz rond","80 g Sucre","1 gousse Vanille"],
+            "ingredientsDetail":[{"name":"Lait entier","qty":800,"unit":"g","group":""},{"name":"Riz rond","qty":120,"unit":"g","group":""},{"name":"Sucre","qty":80,"unit":"g","group":""},{"name":"Vanille","qty":1,"unit":"gousse","group":""}],
+            "sections":[{"name":"Cuisson","steps":[${m("Lait entier", 800, 0)},${cook("Chauffer le lait avec la gousse fendue.", "manuel", 480, 90, 1, true)},${m("Riz rond", 120, 1)},${cook("Cuire doucement.", "mijoter", 2100, 90)}]},
+            {"name":"Finition","steps":[{"text":"Verser en ramequins et filmer au contact."},{"text":"Laisser refroidir au frais.","timer":{"seconds":3600}}]}]}"""
+        site.recipes[813] = """{"id":813,"version":1,"title":"Pâte à brioche","category":"Pains","sections":[{"name":"","steps":[${cook("Pétrir.", "petrir", 120, 0)}]}]}"""
+        samples(a)
+        a.app.machine.preview(ready())
+        val link = a.app.recipeLog
+        link.transport = site
+
+        a.open(app.toque.ui.Section.RECIPELOG)
+        shot(a, "rl-01-non-relie")
+        a.open(app.toque.ui.Section.SETTINGS)
+        val settings = a.current as app.toque.ui.screens.SettingsScreen
+        settings.showRecipeLog()
+        shot(a, "rl-02-reglages")
+        call(settings, "connectRecipeLog", "http://noe.example.cc")
+        org.junit.Assert.assertNull(link.pairing)
+        call(settings, "connectRecipeLog", "noe.example.cc")
+        waitFor("QR code") { link.pairing?.code == "K7M4Q9TX" }
+        shot(a, "rl-03-qr")
+        org.junit.Assert.assertFalse(link.linked)
+        site.accepted = true
+        waitFor("relié") { link.linked && a.app.recipes.get("rl-812") != null && a.app.recipes.index.entries.any { it.id == "rl-813" } }
+        org.junit.Assert.assertEquals("RecipeLog de Noë", link.siteName)
+        idle(300)
+        shot(a, "rl-04-relie")
+
+        a.open(app.toque.ui.Section.RECIPELOG)
+        waitFor("synchro finie") { !link.syncing }
+        shot(a, "rl-05-onglet")
+        // Une synchro Lidl ne touche pas aux recettes RecipeLog.
+        a.app.recipes.replaceAll(SAMPLES)
+        org.junit.Assert.assertNotNull(a.app.recipes.get("rl-812"))
+        val sheet = app.toque.ui.screens.RecipeScreen(a, a.app.recipes.get("rl-812")!!)
+        push(a, sheet)
+        shot(a, "rl-06-fiche")
+        call(sheet, "showTab", 1)
+        shot(a, "rl-07-parties")
+
+        // ---- modifier
+        call(sheet, "edit", "812")
+        var edit = a.current as app.toque.ui.screens.RecipeEditScreen
+        shot(a, "rl-08-modifier")
+        call(edit, "editStep", 0, 1)
+        shot(a, "rl-09-etape-programme")
+        val step = a.current as app.toque.ui.screens.StepEditScreen
+        call(step, "set", (field(step, "machine") as app.toque.editeur.Machine).copy(speed = 9), false)
+        org.junit.Assert.assertEquals("3 au plus en chauffe", 3, (field(step, "machine") as app.toque.editeur.Machine).speed)
+        call(step, "finish")
+        org.junit.Assert.assertSame(edit, a.current)
+        call(edit, "editStep", 0, 0)
+        shot(a, "rl-10-etape-pesee")
+        a.back()
+        org.junit.Assert.assertSame(edit, a.current)
+        // Rien n'est perdu d'un appui sur Retour ou sur le menu.
+        a.back()
+        org.junit.Assert.assertTrue(a.overlayShown)
+        shot(a, "rl-11-quitter")
+        a.closeOverlay()
+        a.open(app.toque.ui.Section.HOME)
+        org.junit.Assert.assertSame(edit, a.current)
+        a.closeOverlay()
+
+        // Sans Internet : brouillon gardé.
+        site.offline = true
+        call(edit, "save")
+        waitFor("brouillon") { link.store.draft("812") != null }
+        idle(200)
+        shot(a, "rl-12-hors-ligne")
+        org.junit.Assert.assertTrue(site.bodies.isEmpty())
+        site.offline = false
+
+        // Changée entre-temps dans RecipeLog : les deux versions.
+        site.recipes[812] = site.recipes[812]!!.replaceFirst("\"version\":7", "\"version\":8").replaceFirst("120 g Riz rond", "130 g Riz rond")
+        call(edit, "save")
+        waitFor("conflit") { a.current is app.toque.ui.screens.ConflictScreen }
+        shot(a, "rl-13-conflit")
+        org.junit.Assert.assertEquals(8, site.version(812))
+        call(a.current!!, "keepMine")
+        waitFor("enregistrée") { a.current is app.toque.ui.screens.RecipeScreen && site.version(812) == 9 }
+        org.junit.Assert.assertNull(link.store.draft("812"))
+        org.junit.Assert.assertEquals(3, a.app.recipes.get("rl-812")!!.steps[1].machine!!.speed)
+
+        // ---- créer
+        a.open(app.toque.ui.Section.RECIPELOG)
+        push(a, app.toque.ui.screens.RecipeEditScreen(a, app.toque.core.recipelog.RlDraft()))
+        edit = a.current as app.toque.ui.screens.RecipeEditScreen
+        call(edit, "save")
+        org.junit.Assert.assertEquals("pas de nom", 2, site.bodies.size)
+        (field(edit, "name") as android.widget.EditText).setText("Crème anglaise")
+        (field(edit, "ingredients") as android.widget.EditText).setText("500 g lait\n6 jaunes d'œufs")
+        shot(a, "rl-14-nouvelle")
+        call(edit, "save")
+        waitFor("créée") { a.app.recipes.get("rl-900") != null && a.current is app.toque.ui.screens.RecipeScreen }
+        org.junit.Assert.assertEquals("Crème anglaise", a.app.recipes.get("rl-900")!!.title)
+
+        // ---- ouvrir sur le robot : rien ne démarre, un ordre ne sert qu'une fois
+        val open = """{"id":"cmd_1","type":"ouvrir","recette":812,"multiplier":2,"expireDansS":300}"""
+        site.orders += open
+        waitFor("ouverte") { a.current is app.toque.ui.screens.CookScreen }
+        shot(a, "rl-15-ouverte")
+        val opened = a.current as app.toque.ui.screens.CookScreen
+        org.junit.Assert.assertEquals(0, opened.index)
+        org.junit.Assert.assertEquals(2.0, opened.factor, 1e-9)
+        org.junit.Assert.assertFalse(a.snapshot.busy)
+        waitFor("résultat") { site.results.size == 1 }
+        org.junit.Assert.assertEquals("""{"resultat":"ok"}""", site.results[0])
+        a.home()
+        site.orders += open
+        site.orders += """{"id":"cmd_2","type":"ouvrir","recette":812,"multiplier":1,"expireDansS":0}"""
+        site.orders += """{"id":"cmd_3","type":"lancer","recette":812,"etape":"1.2","expireDansS":30}"""
+        waitFor("trois réponses") { site.results.size == 4 }
+        org.junit.Assert.assertEquals("""{"resultat":"ok"}""", site.results[1])
+        org.junit.Assert.assertEquals("""{"resultat":"expire"}""", site.results[2])
+        org.junit.Assert.assertTrue(site.results[3], site.results[3].contains("refuse"))
+        org.junit.Assert.assertTrue(a.current is app.toque.ui.screens.HomeScreen)
+        a.app.machine.preview(ready().copy(jobActive = true, jobState = "RUNNING", jobKind = "MANUAL"))
+        site.orders += """{"id":"cmd_4","type":"ouvrir","recette":812,"multiplier":1,"expireDansS":300}"""
+        waitFor("refus en marche") { site.results.size == 5 }
+        org.junit.Assert.assertTrue(site.results[4], site.results[4].contains("refuse"))
+        a.app.machine.preview(ready())
+        org.junit.Assert.assertTrue(site.states.any { "\"etat\":\"repos\"" in it })
+
+        // ---- liaison coupée : les recettes restent
+        link.unlink()
+        org.junit.Assert.assertEquals("", a.prefs.recipelogKey)
+        org.junit.Assert.assertNotNull(a.app.recipes.get("rl-812"))
+        a.open(app.toque.ui.Section.RECIPELOG)
+        shot(a, "rl-16-copie")
+    }
+}

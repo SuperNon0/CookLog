@@ -98,6 +98,28 @@ favoris gardés.
 limites de sécurité du Smart, mais un Thermomix et un Monsieur Cuisine ne se comportent pas
 exactement pareil.
 
+## Recettes de ton site RecipeLog
+
+L'onglet **RecipeLog** montre les recettes du dossier « CookLog » de ton site RecipeLog (module
+CookLog allumé). Le robot en garde une copie : elles marchent sans Internet.
+
+1. Sur le robot : **Réglages**, **RecipeLog**, écris l'adresse de ton site puis **Relier**.
+2. Scanne le QR code avec ton téléphone, compare le code affiché, puis accepte dans RecipeLog. Le QR
+   code sert une seule fois, pendant 5 minutes, et ne contient pas la clé du robot.
+3. Les recettes arrivent, puis se mettent à jour toutes les 15 min ou avec le bouton de l'onglet.
+
+Selon les droits donnés au robot dans RecipeLog :
+
+* **Créer et modifier** : bouton **Nouvelle**, ou le crayon sur la fiche. Sans Internet, le brouillon
+  reste sur le robot. Si la recette a changé entre-temps dans RecipeLog, le robot montre les deux
+  versions et tu choisis.
+* **Ouvrir sur le robot** : la recette s'ouvre à sa première étape, aux quantités choisies. Rien ne
+  démarre : le départ se fait toujours sur le robot. L'ordre est refusé si le robot est en marche.
+* **État du robot** : programme, temps restant et étape en cours sont envoyés à RecipeLog.
+
+Le robot n'accepte que HTTPS et n'envoie sa clé qu'à ce site. **Couper la liaison** efface la clé et
+garde les recettes déjà reçues.
+
 ## Éditeur de recettes web
 
 L'appli peut servir un éditeur de recettes sur le réseau local, pour écrire tes recettes depuis un

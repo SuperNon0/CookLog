@@ -183,6 +183,25 @@ class Prefs(context: Context) {
         get() = p.getString("mqttTopic", "camybrith") ?: "camybrith"
         set(v) { p.edit().putString("mqttTopic", v).commit() }
 
+    // ---- RecipeLog
+    /** Site relié (« https://… »), vide si aucun. En changer efface la clé : elle ne sert qu'au site qui l'a donnée. */
+    val recipelogSite: String get() = p.getString("recipelogSite", "") ?: ""
+    /** Clé du robot, donnée une seule fois par RecipeLog à la liaison. */
+    val recipelogKey: String get() = p.getString("recipelogKey", "") ?: ""
+    fun setRecipelog(site: String, key: String) {
+        p.edit().putString("recipelogSite", site).putString("recipelogKey", key).remove("recipelogName").remove("recipelogRights").commit()
+    }
+    var recipelogName: String
+        get() = p.getString("recipelogName", "") ?: ""
+        set(v) { p.edit().putString("recipelogName", v).commit() }
+    /** Droits de ce robot dans RecipeLog : lire, ecrire, etat, piloter. */
+    var recipelogRights: Set<String>
+        get() = (p.getString("recipelogRights", "") ?: "").split(',').filter { it.isNotEmpty() }.toSet()
+        set(v) { p.edit().putString("recipelogRights", v.joinToString(",")).commit() }
+    var recipelogSyncMs: Long
+        get() = p.getLong("recipelogSyncMs", 0L)
+        set(v) { p.edit().putLong("recipelogSyncMs", v).commit() }
+
     /** Anneau de la molette pendant la veille de l'écran : « normal », « veilleuse » ou « eteint ». */
     var knobStandby: String
         get() = p.getString("knobStandby", "veilleuse") ?: "veilleuse"

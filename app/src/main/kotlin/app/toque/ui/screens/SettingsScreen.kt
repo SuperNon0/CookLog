@@ -26,6 +26,7 @@ import app.toque.recipes.FileImport
 import app.toque.recipes.LidlSync
 import app.toque.recipes.OnlineSync
 import app.toque.recipes.WebEditor
+import app.toque.ui.Form
 import app.toque.ui.Icon
 import app.toque.ui.Qr
 import app.toque.ui.MainActivity
@@ -71,7 +72,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         val root = Ui.horizontal(c, Gravity.TOP)
         root.setPadding(Ui.u(24), Ui.u(2), Ui.u(22), Ui.u(16))
         menu = Ui.vertical(c)
-        root.addView(menu, LinearLayout.LayoutParams(Ui.u(220), Ui.WRAP).apply { rightMargin = Ui.u(18) })
+        root.addView(Ui.scroll(c, menu), LinearLayout.LayoutParams(Ui.u(220), Ui.MATCH).apply { rightMargin = Ui.u(18) })
         pageBox = FrameLayout(c)
         pageBox.background = Ui.round(Ui.SURFACE, 24f)
         Ui.lift(pageBox)
@@ -238,6 +239,12 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         lidl.addView(b2, Ui.lp(t = 6))
         lidl.addView(toggle(tr("Synchro automatique chaque nuit"), a.prefs.autoSync) { a.prefs.autoSync = it }, Ui.lp(t = 10))
 
+        // ---- RecipeLog
+        recipeLogPage = pages.size
+        recipeLogBox = Ui.vertical(c)
+        section(tr("RecipeLog"), Icon.Kind.PLATE).addView(recipeLogBox)
+        paintRecipeLog()
+
         // ---- Recettes d'autres robots
         val other = section(tr("Recettes d'autres robots"), Icon.Kind.SYNC)
         val imp = FileImport(a, a.app.recipes, a.app.log)
@@ -353,6 +360,106 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         return content
     }
 
+    // ------------------------------------------------------------------ RecipeLog
+
+    private var recipeLogPage = 0
+    private lateinit var recipeLogBox: LinearLayout
+    private var unsubLink: (() -> Unit)? = null
+    /** Adresse en cours de frappe : gardée quand la page se redessine. */
+    private var typedSite: String? = null
+
+    fun showRecipeLog() {
+        view
+        page = recipeLogPage
+        renderMenu()
+    }
+
+    private fun paintRecipeLog() {
+        val link = a.app.recipeLog
+        val box = recipeLogBox
+        box.removeAllViews()
+        fun say(t: String, color: Int = Ui.TEXT2, size: Float = 16f, top: Int = 10) =
+            box.addView(Ui.text(c, t, size, color).apply { setLineSpacing(0f, 1.18f) }, Ui.lp(t = top))
+        val pairing = link.pairing
+        if (pairing != null && pairing.code.isNotEmpty()) {
+            val row = Ui.horizontal(c, Gravity.TOP)
+            val qr = android.widget.ImageView(c)
+            qr.setImageBitmap(Qr.bitmap(pairing.url, Ui.u(230)))
+            row.addView(qr, LinearLayout.LayoutParams(Ui.u(230), Ui.u(230)).apply { rightMargin = Ui.u(24) })
+            val col = Ui.vertical(c)
+            col.addView(Ui.text(c, tr("Scannez ce code avec l'appareil photo de votre téléphone, puis acceptez dans RecipeLog."), 18f, Ui.TEXT).apply { setLineSpacing(0f, 1.18f) })
+            col.addView(Ui.text(c, tr("Site : %s", pairing.site.name), 16f, Ui.TEXT2), Ui.lp(t = 12))
+            col.addView(Ui.text(c, tr("Code à vérifier"), 13f, Ui.TEXT3), Ui.lp(t = 16))
+            col.addView(Ui.text(c, pairing.code, 34f, Ui.ACCENT).apply { typeface = android.graphics.Typeface.MONOSPACE; letterSpacing = 0.08f })
+            col.addView(Ui.text(c, tr("Valable 5 minutes, une seule fois."), 15f, Ui.TEXT3), Ui.lp(t = 8))
+            row.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            box.addView(row)
+            box.addView(Ui.button(c, tr("Annuler"), Ui.Style.GHOST, height = 52) { link.cancelPairing() }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 16))
+            return
+        }
+        if (pairing != null && !pairing.failed) {
+            say(pairing.message, Ui.TEXT, 18f, 0)
+            box.addView(Ui.button(c, tr("Annuler"), Ui.Style.GHOST, height = 52) { link.cancelPairing() }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 16))
+            return
+        }
+        if (pairing == null && link.linked && !link.cut) {
+            say(tr("Relié à %s", link.siteName), Ui.TEXT, 20f, 0)
+            say(a.prefs.recipelogSite.removePrefix("https://"), Ui.TEXT3, 15f, 2)
+            val n = a.app.recipes.index.entries.count { it.id.startsWith(app.toque.core.recipelog.RlRecipes.ID_PREFIX) }
+            say(tr("Recettes sur le robot : %d", n) + if (link.syncing) " · " + tr("Synchronisation…") else "", Ui.TEXT, 16f, 14)
+            if (link.problem.isNotEmpty()) say(link.problem, Ui.WARN)
+            val rights = a.prefs.recipelogRights
+            fun right(key: String, label: String) = say((if (key in rights) "✓  " else "—  ") + label, if (key in rights) Ui.TEXT2 else Ui.TEXT3, 15.5f, 6)
+            box.addView(Ui.label(c, tr("Droits de ce robot"), Ui.TEXT2, 12f), Ui.lp(t = 18, b = 2))
+            right("lire", tr("Lire les recettes du dossier CookLog"))
+            right("ecrire", tr("Créer et modifier des recettes"))
+            right("etat", tr("Envoyer l'état du robot"))
+            right("piloter", tr("Ouvrir une recette sur le robot depuis RecipeLog"))
+            say(tr("Ces droits se règlent dans RecipeLog. Rien ne peut démarrer le moteur ni la chauffe à distance."), Ui.TEXT3, 14.5f)
+            val row = Ui.horizontal(c)
+            row.addView(Ui.button(c, tr("Synchroniser"), Ui.Style.PRIMARY, Icon.Kind.SYNC, height = 56) { link.syncNow() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 12))
+            row.addView(Ui.button(c, tr("Couper la liaison"), Ui.Style.GHOST, height = 56) {
+                a.confirm(tr("Couper la liaison ?"), tr("Le robot oublie sa clé. Les recettes déjà reçues restent sur le robot. Pensez aussi à couper ce robot dans RecipeLog."),
+                    tr("Couper la liaison"), danger = true) { link.unlink() }
+            })
+            box.addView(row, Ui.lp(t = 18))
+            return
+        }
+        say(tr("Le robot va chercher les recettes du dossier CookLog de votre site RecipeLog et en garde une copie : elles marchent sans Internet."), top = 0)
+        if (pairing != null) say(pairing.message, Ui.WARN)
+        else if (link.cut) say(link.problem, Ui.WARN)
+        val address = field(typedSite ?: pairing?.site?.name ?: a.prefs.recipelogSite.removePrefix("https://"), tr("Adresse du site (ex. nom.recipelog.cc)")).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c1: Int, a1: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c1: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { typedSite = s?.toString() }
+            })
+        }
+        box.addView(address, Ui.lp(Ui.MATCH, Ui.u(58), t = 14))
+        box.addView(Ui.button(c, tr("Relier"), Ui.Style.PRIMARY, Icon.Kind.LINK, height = 56) { connectRecipeLog(address.text.toString()) }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 14))
+    }
+
+    private fun connectRecipeLog(text: String) {
+        val link = a.app.recipeLog
+        val site = app.toque.core.recipelog.RlSite.parse(text)
+        if (site == null) {
+            a.toast(tr("Adresse incorrecte. Exemple : nom.recipelog.cc (en HTTPS)."), Ui.WARN)
+            return
+        }
+        a.hideKeyboard()
+        fun go() {
+            typedSite = null
+            val version = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
+            link.pair(site, a.prefs.activeRobot.label, version)
+        }
+        val other = link.store.site
+        if (other.isNotEmpty() && other != site.origin && (link.store.ids().isNotEmpty() || link.store.drafts().isNotEmpty()))
+            a.confirm(tr("Changer de site ?"), tr("Les recettes et les brouillons de %s gardés sur le robot seront effacés. Ils restent dans RecipeLog, sauf les brouillons pas encore envoyés.",
+                other.removePrefix("https://")), tr("Changer de site"), danger = true) { go() }
+        else go()
+    }
+
     private fun renderMenu() {
         menu.removeAllViews()
         for ((i, p) in pages.withIndex()) {
@@ -374,37 +481,9 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         pageBox.addView(Ui.scroll(c, content), Ui.flp())
     }
 
-    private fun field(value: String, hint: String) = EditText(c).apply {
-        setText(value)
-        this.hint = hint
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(19f))
-        setTextColor(Ui.TEXT)
-        setHintTextColor(Ui.TEXT3)
-        setSingleLine()
-        background = Ui.round(Ui.SURFACE2, 16f, Ui.STROKE, 1f)
-        setPadding(Ui.u(14), 0, Ui.u(14), 0)
-    }
+    private fun field(value: String, hint: String) = Form.field(c, value, hint)
 
-    private fun toggle(label: String, initial: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
-        val row = Ui.horizontal(c)
-        row.addView(Ui.text(c, label, 17f, Ui.TEXT).apply { setLineSpacing(0f, 1.1f) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(14) })
-        var state = initial
-        val track = FrameLayout(c)
-        val knob = View(c)
-        track.addView(knob, Ui.flp(Ui.u(26), Ui.u(26), Gravity.CENTER_VERTICAL))
-        fun paint() {
-            track.background = Ui.round(if (state) Ui.ACCENT else Ui.SURFACE3, 17f)
-            knob.background = Ui.round(if (state) Ui.ON_ACCENT else Ui.SURFACE, 13f)
-            (knob.layoutParams as FrameLayout.LayoutParams).leftMargin = if (state) Ui.u(26) else Ui.u(4)
-            knob.requestLayout()
-            track.contentDescription = label + " : " + if (state) tr("Oui") else tr("Non")
-        }
-        paint()
-        track.isClickable = true
-        track.tap { state = !state; paint(); onChange(state) }
-        row.addView(track, LinearLayout.LayoutParams(Ui.u(56), Ui.u(34)))
-        return row
-    }
+    private fun toggle(label: String, initial: Boolean, onChange: (Boolean) -> Unit): LinearLayout = Form.toggle(c, label, initial, onChange)
 
     private fun soundsInfo(count: Int): String {
         val dir = "Android/data/${c.packageName}/files/sons/"
@@ -751,6 +830,13 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         mode = a.prefs.mode
         renderModes()
         if (!syncing) refreshSync()
+        paintRecipeLog()
+        unsubLink = a.app.recipeLog.onChange { paintRecipeLog() }
+    }
+
+    override fun onHide() {
+        unsubLink?.invoke()
+        unsubLink = null
     }
 
     override fun onSnapshot(s: Snapshot) {

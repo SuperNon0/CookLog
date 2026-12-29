@@ -43,7 +43,7 @@ import app.toque.ui.WeighSession
  */
 class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double = 1.0) : Screen(a) {
     /** Multiplicateur des quantités : durées, températures et vitesses restent celles de la recette. */
-    private val factor = Scaling.clamp(factor)
+    val factor = Scaling.clamp(factor)
     val recipe = Scaling.scale(base, factor)
     override val title = recipe.title
     override val section = Section.RECIPES
@@ -54,6 +54,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
             if (recipe.steps.isEmpty()) return ""
             val t = a.app.timer
             return tr("Étape %d sur %d", index + 1, recipe.steps.size) +
+                recipe.steps[index].part.let { if (it.isEmpty()) "" else " · $it" } +
                 (if (Scaling.isOne(factor)) "" else " · ×" + Scaling.label(factor)) +
                 // Le minuteur d'une autre étape reste visible.
                 if (t.active && !t.isFor(recipe.id, index)) " · " + tr("Minuteur : %s", Ui.clock(t.remainingMs)) else ""
@@ -627,6 +628,8 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
         val s = recipe.steps.getOrNull(i) ?: return false
         val m = s.machine ?: return false
         val prev = recipe.steps.getOrNull(i - 1)?.machine ?: return false
+        // Une nouvelle partie (« Crème ») attend toujours un appui.
+        if (recipe.startsPart(i)) return false
         return m.program != StepProgram.TURBO && prev.program != StepProgram.TURBO && s.weigh == null &&
             (s.text.isBlank() || s.text == m.summary) && m.violations().isEmpty()
     }

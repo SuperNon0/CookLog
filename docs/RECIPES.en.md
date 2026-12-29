@@ -94,6 +94,28 @@ app). To update, send the file again: recipes are replaced, favorites kept.
 **Always read the "to check" steps before starting them**: the conversion respects the Smart's
 safety limits, but a Thermomix and a Monsieur Cuisine do not behave exactly the same.
 
+## Recipes from your RecipeLog site
+
+The **RecipeLog** tab shows the recipes in the "CookLog" folder of your RecipeLog site (with its
+CookLog module turned on). The robot keeps a copy: they work offline.
+
+1. On the robot: **Settings**, **RecipeLog**, type your site's address, then **Link**.
+2. Scan the QR code with your phone, compare the code shown, then accept in RecipeLog. The QR code
+   works once, for 5 minutes, and does not contain the robot's key.
+3. The recipes arrive, then update every 15 min or with the button in the tab.
+
+Depending on the rights given to the robot in RecipeLog:
+
+* **Create and edit**: the **New** button, or the pencil on the recipe page. Offline, the draft stays
+  on the robot. If the recipe changed in RecipeLog in the meantime, the robot shows both versions and
+  you choose.
+* **Open on the robot**: the recipe opens at its first step, with the chosen quantities. Nothing
+  starts: starting is always done on the robot. The request is refused while the robot is running.
+* **Robot status**: program, time left and current step are sent to RecipeLog.
+
+The robot only accepts HTTPS and sends its key to that site only. **Unlink** deletes the key and keeps
+the recipes already received.
+
 ## Web recipe editor
 
 The app can serve a recipe editor on the local network, to write recipes from a computer, tablet or

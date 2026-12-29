@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
+import app.toque.core.recipelog.RlRecipes
 import app.toque.core.recipes.Ingredients
 import app.toque.core.recipes.McOnline
 import app.toque.core.recipes.Recipe
@@ -26,8 +27,10 @@ import app.toque.ui.accelerateOnHold
 /** Fiche recette : photo et actions à gauche ; ingrédients, étapes et avis à droite, en onglets. */
 class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
     /** Multiplicateur choisi pour cette cuisson ; la recette enregistrée ne change pas. */
-    private var factor = 1.0
-    private var recipe = base
+    private var factor = Scaling.clamp(base.multiplier)
+    private var recipe = Scaling.scale(base, factor)
+    /** Identifiant dans RecipeLog, null pour une recette venue d'ailleurs. */
+    private val siteId = RlRecipes.siteId(base.id)
     private lateinit var meta: LinearLayout
     private lateinit var scaleBox: LinearLayout
     override val title = recipe.title
@@ -82,6 +85,11 @@ class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
         favButton = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.STAR, height = 60, textSize = 22f) { toggleFavorite() }
         favButton.contentDescription = tr("Favori")
         actions.addView(favButton)
+        if (siteId != null && a.app.recipeLog.canWrite) {
+            val edit = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PENCIL, height = 60, textSize = 22f) { edit(siteId) }
+            edit.contentDescription = tr("Modifier")
+            actions.addView(edit, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
+        }
         left.addView(actions, Ui.lp(t = 14))
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 0.4f).apply { rightMargin = Ui.u(20) })
 
@@ -99,11 +107,19 @@ class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
         return root
     }
 
+    private fun edit(id: String) {
+        val store = a.app.recipeLog.store
+        // Un brouillon pas encore envoyé passe avant la copie de RecipeLog.
+        val d = store.draft(id) ?: store.get(id)?.let { RlRecipes.draft(it) } ?: return
+        a.push(RecipeEditScreen(a, d))
+    }
+
     private fun refreshMeta() {
         meta.removeAllViews()
         if (recipe.totalMinutes > 0) meta.addView(Ui.chip(c, Ui.minutes(recipe.totalMinutes), Icon.Kind.CLOCK), Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))
         if (recipe.servings > 0) meta.addView(Ui.chip(c, tr("%d pers.", recipe.servings), Icon.Kind.PLATE), Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))
-        meta.addView(Ui.chip(c, when (recipe.difficulty) { 1 -> tr("Facile"); 2 -> tr("Moyen"); else -> tr("Difficile") }, Icon.Kind.STAR))
+        // RecipeLog ne donne pas de difficulté.
+        if (siteId == null) meta.addView(Ui.chip(c, when (recipe.difficulty) { 1 -> tr("Facile"); 2 -> tr("Moyen"); else -> tr("Difficile") }, Icon.Kind.STAR))
     }
 
     // ------------------------------------------------------------------ multiplicateur
@@ -225,13 +241,20 @@ class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
             }
         }
         if (recipe.ingredients.isEmpty()) ing.addView(Ui.text(c, tr("Pas de liste d'ingrédients."), 16f, Ui.TEXT3), Ui.lp(t = 8))
+        if (siteId != null && recipe.notes.isNotBlank()) {
+            ing.addView(Ui.label(c, tr("Notes"), Ui.ACCENT, 12.5f), Ui.lp(t = 18, b = 4))
+            ing.addView(Ui.text(c, recipe.notes, 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.18f) })
+        }
         return Ui.scroll(c, ing)
     }
 
     private fun stepsPane(): View {
         val steps = Ui.vertical(c)
         steps.setPadding(Ui.u(22), Ui.u(8), Ui.u(22), Ui.u(18))
-        for ((i, s) in recipe.steps.withIndex()) steps.addView(stepRow(i, s), Ui.lp(t = 14))
+        for ((i, s) in recipe.steps.withIndex()) {
+            if (s.part.isNotEmpty() && recipe.startsPart(i)) steps.addView(Ui.title(c, s.part, 21f), Ui.lp(t = if (i == 0) 10 else 26))
+            steps.addView(stepRow(i, s), Ui.lp(t = 14))
+        }
         return Ui.scroll(c, steps)
     }
 

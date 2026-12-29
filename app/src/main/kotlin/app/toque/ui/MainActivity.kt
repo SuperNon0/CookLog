@@ -33,6 +33,8 @@ import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.machine.Verdict
 import app.toque.core.recipes.KitchenTimer
+import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.Scaling
 import app.toque.core.ring.RingColour
 import app.toque.recipes.LidlSync
 import app.toque.recipes.SyncService
@@ -383,6 +385,7 @@ class MainActivity : Activity() {
         super.onStart()
         unsubscribe = app.machine.onSnapshot { s -> dispatchSnapshot(s) }
         unsubscribeEvents = app.machine.onEvent { e -> onMachineEvent(e) }
+        app.recipeLog.opener = opener
         main.removeCallbacks(themeCheck)
         main.postDelayed(themeCheck, 30_000)
         noteActivity()
@@ -460,6 +463,7 @@ class MainActivity : Activity() {
         if (preparing) { super.onStop(); return }
         unsubscribe?.invoke()
         unsubscribeEvents?.invoke()
+        if (app.recipeLog.opener === opener) app.recipeLog.opener = null
         main.removeCallbacks(themeCheck)
         main.removeCallbacks(sleepCheck)
         // Une recréation (thème, langue) n'est pas un vrai passage en arrière-plan : pas de réveil (issue #20).
@@ -507,7 +511,8 @@ class MainActivity : Activity() {
             when (section) {
                 Section.HOME -> HomeScreen(this)
                 Section.RECIPES -> RecipesScreen(this)
-                Section.THERMOMIX -> RecipesScreen(this, thermomix = true)
+                Section.RECIPELOG -> RecipesScreen(this, origin = RecipesScreen.Origin.RECIPELOG)
+                Section.THERMOMIX -> RecipesScreen(this, origin = RecipesScreen.Origin.THERMOMIX)
                 Section.MANUAL -> ManualScreen(this)
                 Section.PROGRAMS -> ProgramsScreen(this)
                 Section.SCALE -> ScaleScreen(this)
@@ -536,6 +541,15 @@ class MainActivity : Activity() {
         show(s)
     }
 
+    /** Retire du dessus de la pile les écrans visés par [drop], puis affiche [s] à leur place. */
+    fun backTo(s: Screen, drop: (Screen) -> Boolean) {
+        hideKeyboard()
+        stack.lastOrNull()?.onHide()
+        while (stack.size > 1 && drop(stack.last())) stack.removeAt(stack.size - 1)
+        stack += s
+        show(s)
+    }
+
     fun back() {
         if (stack.size <= 1) return
         val top = stack.last()
@@ -548,6 +562,24 @@ class MainActivity : Activity() {
 
     fun home() = open(Section.HOME)
 
+    private val opener: (Recipe, Double) -> String? = { r, f -> openFromRecipeLog(r, f) }
+
+    /**
+     * « Ouvrir sur le robot » : affiche la recette à sa première étape, par-dessus l'écran en cours, et
+     * ne lance rien. Rend la raison du refus, ou null.
+     */
+    fun openFromRecipeLog(r: Recipe, factor: Double): String? {
+        val s = snapshot
+        if (s.hasFault) return tr("Le robot signale une alerte.")
+        if (s.busy || s.turboActive) return tr("Le robot est déjà en marche.")
+        wakeScreen("RecipeLog")
+        closeOverlay()
+        val top = current as? CookScreen
+        if (top == null || top.recipe.id != r.id || top.index != 0 || top.factor != Scaling.clamp(factor)) push(CookScreen(this, r, 0, factor))
+        toast(tr("Ouverte depuis RecipeLog : %s", r.title), Ui.OK)
+        return null
+    }
+
     private fun show(s: Screen) {
         content.removeAllViews()
         val v = s.view
@@ -558,7 +590,9 @@ class MainActivity : Activity() {
         rail.select(stack.firstOrNull()?.section)
         s.onShow()
         s.onSnapshot(snapshot)
-        app.cooking = stack.filterIsInstance<CookScreen>().lastOrNull()?.let { it.recipe to it.index }
+        val cook = stack.filterIsInstance<CookScreen>().lastOrNull()
+        app.cookingFactor = cook?.factor ?: 1.0
+        app.cooking = cook?.let { it.recipe to it.index }
     }
 
     fun refreshTitle() {
@@ -817,6 +851,7 @@ class MainActivity : Activity() {
     }
 
     private fun launchJob(spec: JobSpec, onHotConfirmed: () -> Unit, done: (Verdict) -> Unit) {
+        app.launchedProgram = if (spec.smartProgram.isEmpty()) null else spec.label to spec.smartProgram
         machine.start(spec) { v ->
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND) && v.violations.size == 1) {
                 confirm(

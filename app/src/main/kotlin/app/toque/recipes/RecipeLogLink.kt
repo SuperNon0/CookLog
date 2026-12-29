@@ -109,6 +109,9 @@ class RecipeLogLink(private val app: ToqueApp) {
         changed()
     }
 
+    /** Refus durable, à montrer tout de suite. Une maintenance ou une coupure passe seule : la synchro la signale si elle dure. */
+    private fun refusal(e: Exception) = e is RlException && (e.code == 401 || (e.code == 403 && e.error != "lecture_seule"))
+
     private fun failed(gen: Int, e: Exception, what: String) {
         if (gen != generation) return
         val message = e.message ?: e.javaClass.simpleName
@@ -200,7 +203,7 @@ class RecipeLogLink(private val app: ToqueApp) {
             syncAsked = false
             val ok = sync(gen)
             if (gen != generation) return
-            val wait = if (ok) SYNC_EVERY_MS else retry
+            val wait = if (ok) SYNC_EVERY_MS else maxOf(retry, askedWaitMs)
             retry = if (ok) 60_000L else (retry * 2).coerceAtMost(SYNC_EVERY_MS)
             val end = SystemClock.elapsedRealtime() + wait
             synchronized(wake) {
@@ -214,6 +217,8 @@ class RecipeLogLink(private val app: ToqueApp) {
     }
 
     private val syncLock = Any()
+    /** Attente demandée par le site au dernier échec (maintenance, trop d'appels). */
+    private var askedWaitMs = 0L
 
     /** Une synchronisation complète ; faux en cas d'échec (le robot garde sa copie). */
     fun sync(gen: Int = generation): Boolean = synchronized(syncLock) {
@@ -235,6 +240,7 @@ class RecipeLogLink(private val app: ToqueApp) {
                 app.log.write("recipelog", "synchro : ${r.updated} reçue(s), ${r.removed} retirée(s), ${r.total} en tout ${r.warning}")
             true
         } catch (e: Exception) {
+            askedWaitMs = ((e as? RlException)?.retryAfterS ?: 0) * 1000L
             failed(gen, e, "synchro")
             false
         } finally {
@@ -259,7 +265,15 @@ class RecipeLogLink(private val app: ToqueApp) {
             val id = d.id
             val got = if (id == null) c.create(body) else when (val u = c.update(id, d.version, body)) {
                 is RlUpdate.Saved -> u.recipe
-                is RlUpdate.Conflict -> return Saved.Conflict(store.putDraft(d), u.server)
+                is RlUpdate.Conflict -> {
+                    // La version monte aussi pour une photo ou une note, que cet envoi ne touche pas : pas de choix à demander.
+                    val base = listOf(d.base, store.get(id).orEmpty()).firstOrNull { RlRecipes.id(it) == id && RlRecipes.version(it) == d.version }
+                    val again = if (base != null && RlRecipes.sameForm(base, u.server)) c.update(id, RlRecipes.version(u.server), body) else u
+                    when (again) {
+                        is RlUpdate.Saved -> again.recipe
+                        is RlUpdate.Conflict -> return Saved.Conflict(store.putDraft(d), again.server)
+                    }
+                }
             }
             accept(got, d) ?: keep(d, tr("Réponse illisible : est-ce bien l'adresse d'un site RecipeLog ?"))
         } catch (e: RlException) {
@@ -329,7 +343,7 @@ class RecipeLogLink(private val app: ToqueApp) {
                 if (gen == generation && "piloter" in prefs.recipelogRights) for (o in orders) handle(gen, o, now)
             } catch (e: Exception) {
                 backoff = maxOf((backoff * 2).coerceIn(10_000L, 300_000L), ((e as? RlException)?.retryAfterS ?: 0) * 1000L)
-                if (e is RlException && e.code != 0) failed(gen, e, "état")
+                if (refusal(e)) failed(gen, e, "état")
             }
         }
     }
@@ -349,7 +363,7 @@ class RecipeLogLink(private val app: ToqueApp) {
                 // Un site qui répond tout de suite, sans attendre les 25 s, n'est pas appelé en boucle.
                 if (SystemClock.elapsedRealtime() - t0 < 3_000L) Thread.sleep(3_000)
             } catch (e: Exception) {
-                if (e is RlException && e.code != 0) failed(gen, e, "ordres")
+                if (refusal(e)) failed(gen, e, "ordres")
                 Thread.sleep(maxOf(backoff, ((e as? RlException)?.retryAfterS ?: 0) * 1000L))
                 backoff = (backoff * 2).coerceAtMost(120_000L)
             }

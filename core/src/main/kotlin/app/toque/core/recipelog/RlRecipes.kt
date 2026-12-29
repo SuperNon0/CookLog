@@ -192,6 +192,9 @@ object RlRecipes {
         return out
     }
 
+    /** Rien de ce que le formulaire modifie ne diffère : seul le reste (photo, notes, étiquettes…) a pu changer. */
+    fun sameForm(a: Map<String, Any?>, b: Map<String, Any?>): Boolean = body(draft(a)) == body(draft(b))
+
     /** Ligne de même nom et de même poids que la pesée. */
     private fun weighed(s: RlStep, detail: List<Map<String, Any?>>): Int? = s.weigh?.let { w ->
         detail.indexOfFirst { it.str("unit") == "g" && it.double("qty") == w.grams.toDouble() && it.str("name").equals(w.label, ignoreCase = true) }.takeIf { it >= 0 }

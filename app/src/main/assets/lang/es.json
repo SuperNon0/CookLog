@@ -889,5 +889,8 @@
   "Cette recette n'existe plus dans RecipeLog. Enregistrer de nouveau la recréera.": "Esta receta ya no existe en RecipeLog. Si vuelves a guardarla, se creará de nuevo.",
   "Cette version de CookLog ne sait pas faire cela à distance.": "Esta versión de CookLog no puede hacer eso a distancia.",
   "Recette introuvable sur le robot.": "Receta no encontrada en el robot.",
-  "CookLog n'est pas affiché sur le robot.": "CookLog no está en pantalla en el robot."
+  "CookLog n'est pas affiché sur le robot.": "CookLog no está en pantalla en el robot.",
+  "RecipeLog est en lecture seule pour le moment : rien ne peut y être enregistré.": "RecipeLog está en solo lectura por ahora: no se puede guardar nada.",
+  "Recette trop longue pour RecipeLog.": "Receta demasiado larga para RecipeLog.",
+  "RecipeLog est en maintenance pour le moment.": "RecipeLog está en mantenimiento por ahora."
 }

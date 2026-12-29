@@ -11,7 +11,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="Camybrith Cooking : pilote moteur"
+        android:label="CookLog : pilote moteur"
         android:icon="@android:drawable/ic_media_play"
         android:vmSafeMode="true">
         <!-- vmSafeMode : ni AOT ni JIT, tout est interprété. Sur le Monsieur Cuisine Smart

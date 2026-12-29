@@ -7,6 +7,7 @@ import app.toque.core.machine.Snapshot
 import app.toque.core.mqtt.MiniMqtt
 import app.toque.core.mqtt.RobotStatus
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.Scaling
 import app.toque.recipes.Photos
 
 /**
@@ -59,7 +60,7 @@ class HomeAssistant(private val app: ToqueApp) {
         if (id.isBlank()) return null
         if (cachedGuided?.id != id) cachedGuided = try { app.recipes.get(id) } catch (_: Exception) { null }
         val r = cachedGuided ?: return null
-        return r to app.prefs.guidedStep.coerceIn(0, maxOf(0, r.steps.size - 1))
+        return Scaling.scale(r, app.prefs.guidedFactor) to app.prefs.guidedStep.coerceIn(0, maxOf(0, r.steps.size - 1))
     }
 
     private var cachedGuided: Recipe? = null

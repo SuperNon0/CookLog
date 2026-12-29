@@ -322,6 +322,7 @@ private fun StepsCard(app: AppState, r: EditorRecipe, ingredients: List<String>,
                         val fresh = when (last?.kind) {
                             StepKind.MACHINE -> EditorStep(machine = last.machine)
                             StepKind.WEIGH -> EditorStep(weigh = Weighing())
+                            StepKind.TIMER -> EditorStep(timer = last.timer)
                             else -> EditorStep()
                         }
                         steps(si) { it + fresh }
@@ -360,6 +361,9 @@ private fun programLabel(p: Program): String = when (p) {
     Program.SOUS_VIDE -> tr("Sous-vide")
     Program.SLOW_COOK -> tr("Mijoter")
     Program.FERMENT -> tr("Fermenter")
+    Program.KETTLE -> tr("Chauffer l'eau")
+    Program.RICE -> tr("Cuire du riz")
+    Program.EGGS -> tr("Cuire des œufs")
 }
 
 private fun programHint(p: Program): String = when (p) {
@@ -373,6 +377,9 @@ private fun programHint(p: Program): String = when (p) {
     Program.SOUS_VIDE -> tr("Bain d'eau à température précise. Le minuteur part une fois la température atteinte.")
     Program.SLOW_COOK -> tr("Cuisson lente. Remue 30 s toutes les 2 min 30 pendant 10 min, puis sans remuer.")
     Program.FERMENT -> tr("Yaourts, pâtes levées. Remue 5 min au début, puis maintient la température.")
+    Program.KETTLE -> tr("Fait chauffer de l'eau en remuant doucement en sens inverse.")
+    Program.RICE -> tr("Riz à 100 °C en remuant doucement en sens inverse.")
+    Program.EGGS -> tr("Œufs dans le panier vapeur, eau dans le bol. Choisissez la durée selon la cuisson.")
 }
 
 /** Résumé du réglage, comme l'appli l'affiche. */
@@ -387,6 +394,7 @@ private fun summary(m: Machine): String {
         if (m.reverse) parts += tr("inverse")
         if (m.whisk) parts += tr("fouet")
     }
+    if (m.preheat == true) parts += tr("préchauffage %d min", Rules.PREHEAT_MINUTES)
     return parts.joinToString(" · ")
 }
 
@@ -407,7 +415,8 @@ private fun StepCard(
     Div({ classes(S.step) }) {
         Div({ classes(S.row) }) {
             Span({ classes(S.stepNumber) }) { Text(number.toString()) }
-            val kinds = listOf(StepKind.TEXT to tr("Sans le robot"), StepKind.MACHINE to tr("Avec le robot"), StepKind.WEIGH to tr("Peser"))
+            val kinds = listOf(StepKind.TEXT to tr("Sans le robot"), StepKind.MACHINE to tr("Avec le robot"), StepKind.WEIGH to tr("Peser"),
+                StepKind.TIMER to tr("Minuteur"))
             Segmented(if (kind == StepKind.RAW) kinds + (StepKind.RAW to tr("Texte libre")) else kinds, kind) { k ->
                 if (k == kind) return@Segmented
                 // Un texte libre garde ses mots ; ses réglages Thermomix sont remplacés par le formulaire.
@@ -418,6 +427,7 @@ private fun StepCard(
                         StepKind.TEXT -> EditorStep(text)
                         StepKind.MACHINE -> EditorStep(text, machine = Rules.defaults(Program.MANUAL))
                         StepKind.WEIGH -> EditorStep(text, weigh = Weighing())
+                        StepKind.TIMER -> EditorStep(text, timer = Timer(10 * 60))
                         StepKind.RAW -> it
                     }
                 }
@@ -436,6 +446,7 @@ private fun StepCard(
                 "placeholder",
                 when (kind) {
                     StepKind.WEIGH -> tr("Ajouter le riz dans le bol (facultatif)")
+                    StepKind.TIMER -> tr("Laisser reposer la pâte sous un torchon.")
                     else -> tr("Mettre les carottes dans le bol et mixer.")
                 },
             )
@@ -448,6 +459,9 @@ private fun StepCard(
         }
         step.machine?.takeIf { kind == StepKind.MACHINE }?.let { m ->
             MachineEditor(m) { f -> onChange { st -> st.copy(machine = st.machine?.let { Rules.normalize(f(it)) }) } }
+        }
+        step.timer?.takeIf { kind == StepKind.TIMER }?.let { t ->
+            TimerEditor(t) { seconds -> onChange { it.copy(timer = Timer(seconds)) } }
         }
         step.weigh?.takeIf { kind == StepKind.WEIGH }?.let { w ->
             WeighEditor(w, ingredients) { f -> onChange { st -> st.copy(weigh = st.weigh?.let(f)) } }
@@ -486,7 +500,8 @@ private fun MachineEditor(m: Machine, edit: ((Machine) -> Machine) -> Unit) {
                     }
                 }
                 OptGroup(tr("Programmes du Smart")) {
-                    listOf(Program.PUREE, Program.SMOOTHIE, Program.SOUS_VIDE, Program.SLOW_COOK, Program.FERMENT).forEach { p ->
+                    listOf(Program.PUREE, Program.SMOOTHIE, Program.SOUS_VIDE, Program.SLOW_COOK, Program.FERMENT,
+                        Program.KETTLE, Program.RICE, Program.EGGS).forEach { p ->
                         Option(p.key, { if (p == m.program) selected() }) { Text(programLabel(p)) }
                     }
                 }
@@ -522,6 +537,17 @@ private fun MachineEditor(m: Machine, edit: ((Machine) -> Machine) -> Unit) {
                 Choice(m.tempC.toString(), { v -> edit { it.copy(tempC = v.toIntOrNull() ?: spec.defaultC) } }) {
                     spec.temperatures.forEach { t -> Option(t.toString(), { if (m.tempC == t) selected() }) { Text("$t °C") } }
                 }
+            }
+        }
+
+        if (m.program == Program.STEAM) Div({ classes(S.row) }) {
+            Span({ classes(S.label) }) { Text(tr("Préchauffage")) }
+            Choice(when (m.preheat) { null -> "ask"; true -> "yes"; false -> "no" }, { v ->
+                edit { it.copy(preheat = when (v) { "yes" -> true; "no" -> false; else -> null }) }
+            }) {
+                Option("ask", { if (m.preheat == null) selected() }) { Text(tr("Demander au lancement")) }
+                Option("yes", { if (m.preheat == true) selected() }) { Text(tr("Oui, %d min avant la cuisson", Rules.PREHEAT_MINUTES)) }
+                Option("no", { if (m.preheat == false) selected() }) { Text(tr("Non")) }
             }
         }
 
@@ -576,6 +602,31 @@ private fun DurationField(m: Machine, spec: Rules.Spec, onChange: (Int) -> Unit)
             Span({ classes(S.muted) }) { Text("s") }
         }
         Span({ classes(S.hint) }) { Text(durationRule(m)) }
+    }
+}
+
+/** Minuteur d'une étape sans le robot, en heures, minutes et secondes. */
+@Composable
+private fun TimerEditor(t: Timer, onChange: (Int) -> Unit) {
+    val h = t.seconds / 3600
+    val min = t.seconds / 60 % 60
+    val sec = t.seconds % 60
+    fun set(hours: Int, minutes: Int, seconds: Int) = onChange(hours.coerceIn(0, 24) * 3600 + minutes.coerceIn(0, 59) * 60 + seconds.coerceIn(0, 59))
+    Div({ classes(S.setting) }) {
+        Div({ classes(S.row) }) {
+            Span({ classes(S.label) }) { Text(tr("Durée")) }
+            NumberField(h.toDouble(), "0") { v -> set(v?.toInt() ?: 0, min, sec) }
+            Span({ classes(S.muted) }) { Text("h") }
+            NumberField(min.toDouble(), "0") { v -> set(h, v?.toInt() ?: 0, sec) }
+            Span({ classes(S.muted) }) { Text("min") }
+            NumberField(sec.toDouble(), "0") { v -> set(h, min, v?.toInt() ?: 0) }
+            Span({ classes(S.muted) }) { Text("s") }
+        }
+        Div({ classes(S.row) }) {
+            if (Rules.timerOk(t)) Chip(tr("Minuteur : %s", Rules.duration(t.seconds)), "cool")
+            else Chip(tr("Durée entre %s et %s", Rules.duration(1), Rules.duration(Rules.MAX_TIMER)), "warn", Icon.WARN)
+        }
+        P({ classes(S.hint) }) { Text(tr("Le robot sonne à la fin. Le moteur et la chauffe restent arrêtés.")) }
     }
 }
 
@@ -688,6 +739,7 @@ private fun PreviewCard(preview: Preview?) {
                     Div({ classes(S.row) }) {
                         if (s.machine.isNotEmpty()) Chip(s.machine, "cool")
                         if (s.weigh.isNotEmpty()) Chip(s.weigh, "cool")
+                        if (s.timer.isNotEmpty()) Chip(s.timer, "cool")
                         if (s.manual) Chip(tr("À régler à la main"), "warn", Icon.HAND)
                         else if (s.review && s.problems.isEmpty()) Chip(tr("Réglage à vérifier"), "warn", Icon.WARN)
                     }

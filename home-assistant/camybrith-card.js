@@ -51,7 +51,7 @@ function detect(states) {
   const out = {};
   for (const id of Object.keys(states).sort()) {
     const dot = id.indexOf("."), dom = id.slice(0, dot), name = id.slice(dot + 1);
-    if (!name.includes("camybrith")) continue;
+    if (!name.includes("camybrith") && !name.includes("cooklog")) continue;
     const hit = SUFFIXES.find(([, d, s]) => d === dom && name.endsWith("_" + s));
     if (!hit) continue;
     const old = out[hit[0]];
@@ -284,7 +284,7 @@ class CamybrithCard extends HTMLElement {
     this._built = false; this._r = null;
     this._root().innerHTML = `<style>${CSS}</style><div class="page"><div class="card help"><h2>Le robot n'est pas encore relié</h2>
       <p>Sur le Monsieur Cuisine : Réglages, puis Home Assistant. Activez « Envoyer l'état en MQTT », indiquez l'adresse IP de Home Assistant, le port 1883, l'utilisateur et le mot de passe MQTT.</p>
-      <p>La page s'affiche d'elle-même dès que l'appareil « Camybrith Cooking » apparaît dans Home Assistant.</p></div></div>`;
+      <p>La page s'affiche d'elle-même dès que l'appareil « CookLog » apparaît dans Home Assistant.</p></div></div>`;
   }
 
   _build() {
@@ -298,9 +298,9 @@ class CamybrithCard extends HTMLElement {
     for (let i = 1; i <= 10; i++) { const b = document.createElement("i"); b.style.height = 10 + i * 2.4 + "px"; r.bars.append(b); }
 
     if (this._c.logo) {
-      const im = document.createElement("img"); im.src = this._c.logo; im.alt = this._c.name || "Camybrith Cooking"; r.brand.append(im);
+      const im = document.createElement("img"); im.src = this._c.logo; im.alt = this._c.name || "CookLog"; r.brand.append(im);
       if (this._c.name) r.brand.append(this._c.name);
-    } else { r.brand.innerHTML = svg("pot"); r.brand.append(this._c.name || "Camybrith Cooking"); }
+    } else { r.brand.innerHTML = svg("pot"); r.brand.append(this._c.name || "CookLog"); }
 
     this._btns = [];
     if (this._c.editor_url && /^https?:\/\//i.test(this._c.editor_url)) {

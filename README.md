@@ -1,4 +1,7 @@
-# Camybrith Cooking
+# CookLog
+
+> Copie personnelle de [Camybrith Cooking](https://github.com/Tidusneo/camybrith-cooking) (licence MIT).
+> La suite de cette page est celle du projet d'origine.
 
 🇬🇧 **[English version](README.en.md)** · 🇪🇸 **[Versión en español](README.es.md)**
 

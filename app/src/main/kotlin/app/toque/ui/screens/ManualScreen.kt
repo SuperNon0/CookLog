@@ -262,7 +262,7 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
     }
 
     private fun refresh() {
-        val maxS = if (speed > 6) tr("max 15 min") else tr("max 99 min")
+        val maxS = if (speed > 6) tr("max 10 min") else tr("max 99 min")
         timeCard.set(Ui.clock(seconds * 1000L), "", maxS)
         if (tempLevel == 0) tempCard.set("—", "", tr("Sans chauffe"), Ui.TEXT2)
         else {

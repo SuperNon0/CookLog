@@ -53,23 +53,28 @@ devient la durée la plus courte ; un réglage sans durée est laissé « à ré
 ### Réglages du Monsieur Cuisine et pesées (facultatif)
 
 Au lieu d'un réglage Thermomix dans le texte, une étape peut porter le réglage du Monsieur Cuisine
-lui-même, dans un champ `machine`, ou une pesée, dans un champ `weigh`. C'est ce qu'écrit
+lui-même, dans un champ `machine`, une pesée, dans un champ `weigh`, ou un minuteur sans le robot, dans un champ `timer`. C'est ce qu'écrit
 l'éditeur web :
 
 ```json
 {"@type": "HowToStep", "text": "Cuire le riz.", "machine": {"program": "manuel", "seconds": 1200, "speed": 1, "tempC": 100, "reverse": true}},
-{"@type": "HowToStep", "text": "Ajouter le riz.", "weigh": {"label": "riz", "grams": 300}}
+{"@type": "HowToStep", "text": "Ajouter le riz.", "weigh": {"label": "riz", "grams": 300}},
+{"@type": "HowToStep", "text": "Laisser reposer.", "timer": {"seconds": 900}}
 ```
 
 - `program` : `manuel`, `petrir`, `vapeur`, `rissoler`, `turbo`, et sur le Smart `mixer`,
-  `smoothie`, `sous-vide`, `mijoter`, `fermenter`.
+  `smoothie`, `sous-vide`, `mijoter`, `fermenter`, `bouilloire`, `riz`, `oeufs`.
 - `seconds` : une durée précise (pas de fourchette). `tempC` : 0 (sans chauffe) ou de 40 à 130 °C
   de 5 en 5 en cuisson manuelle ; les programmes du Smart ont leur propre plage (la vapeur est
   toujours à 120 °C).
 - `speed` : de 1 à 10 en cuisson manuelle, 3 au plus en chauffe ou en sens inverse, 4 avec le
   fouet (`"accessory": "whisk"`), et 10 min au plus au-delà de la vitesse 6. `pulses` : impulsions
   turbo (1 à 20).
+- `preheat` (vapeur seulement) : `true` pour 10 min de préchauffage avant la durée, `false` pour
+  partir tout de suite. Sans ce champ, l'appli pose la question au lancement.
 - `weigh.grams` : de 1 à 5000 g. L'appli affiche la balance à cette étape.
+- `timer.seconds` : de 1 s à 24 h. Le robot sonne à la fin, moteur et chauffe arrêtés. Une étape a
+  au plus un champ parmi `machine`, `weigh` et `timer`.
 
 Un réglage que le robot refuserait est marqué « à vérifier » à l'import.
 

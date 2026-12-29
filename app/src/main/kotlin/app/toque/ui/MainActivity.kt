@@ -32,6 +32,7 @@ import app.toque.core.machine.Programs
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.machine.Verdict
+import app.toque.core.recipes.KitchenTimer
 import app.toque.core.ring.RingColour
 import app.toque.recipes.LidlSync
 import app.toque.recipes.SyncService
@@ -80,11 +81,78 @@ class MainActivity : Activity() {
         override fun run() {
             val min = prefs.screenSleepMin
             val s = snapshot
-            val keepAwake = s.busy || s.faultCode.isNotEmpty() || s.turboActive
+            val keepAwake = app.timer.state == KitchenTimer.State.RINGING || s.busy || s.faultCode.isNotEmpty() || s.turboActive
             if (keepAwake) lastActivityMs = System.currentTimeMillis()
             if (!sleeping && min > 0 && System.currentTimeMillis() - lastActivityMs >= min * 60_000L) sleepScreen()
             main.postDelayed(this, 10_000)
         }
+    }
+
+    // ------------------------------------------------------------------ minuteur des étapes sans le robot
+    private var timerCard: View? = null
+    private var lastRingMs = 0L
+    private var lastTimerText = ""
+
+    /** Compte aussi écran éteint ou appli en arrière-plan : la sonnerie part à l'heure. */
+    private val timerTick = object : Runnable {
+        override fun run() {
+            main.postDelayed(this, 250)
+            val t = app.timer
+            if (t.tick()) {
+                app.log.write("minuteur", "terminé : ${t.label}")
+                wakeScreen("minuteur")
+                lastRingMs = 0L
+            }
+            if (t.state == KitchenTimer.State.RINGING) {
+                if (timerCard == null) showTimerCard(t.label)
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (t.audible && (lastRingMs == 0L || now - lastRingMs >= RING_EVERY_MS)) {
+                    lastRingMs = now
+                    sound(Sounds.Kind.END)
+                }
+            }
+            val text = "${t.state} ${t.step} ${(t.remainingMs + 999) / 1000}"
+            if (text != lastTimerText) timerChanged()
+        }
+    }
+
+    /** Affiche tout de suite le nouvel état du minuteur. */
+    fun timerChanged() {
+        val t = app.timer
+        lastTimerText = "${t.state} ${t.step} ${(t.remainingMs + 999) / 1000}"
+        if (t.state != KitchenTimer.State.RINGING) hideTimerCard()
+        current?.onTimer()
+    }
+
+    /** Arrête la sonnerie, ou annule le compte à rebours. */
+    fun stopTimer() {
+        app.timer.stop()
+        timerChanged()
+    }
+
+    private fun hideTimerCard() {
+        timerCard?.let { root.removeView(it) }
+        timerCard = null
+    }
+
+    /** Bandeau « C'est l'heure », au-dessus de l'écran sans cacher une pesée ni l'arrêt du robot. */
+    private fun showTimerCard(label: String) {
+        val card = Ui.horizontal(this, Gravity.CENTER_VERTICAL)
+        card.background = Ui.round(Ui.SURFACE, 26f, Ui.ACCENT, 2f)
+        card.elevation = Ui.uf(24f)
+        card.isClickable = true
+        card.setPadding(Ui.u(18), Ui.u(14), Ui.u(14), Ui.u(14))
+        card.addView(Ui.badge(this, Icon.Kind.TIMER, Ui.ACCENT, Ui.ACCENT_SOFT, 44),
+            LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(14) })
+        val texts = Ui.vertical(this)
+        texts.addView(Ui.title(this, tr("Minuteur terminé"), 22f))
+        texts.addView(Ui.ellipsize(Ui.text(this, label, 15.5f, Ui.TEXT2)))
+        card.addView(texts, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(14) })
+        card.addView(Ui.button(this, tr("Arrêter la sonnerie"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 17f) { stopTimer() })
+        val lp = Ui.flp(Ui.u(620), Ui.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        lp.topMargin = Ui.u(12)
+        root.addView(card, lp)
+        timerCard = card
     }
 
     private fun noteActivity() {
@@ -216,6 +284,7 @@ class MainActivity : Activity() {
         KnobLight.log = { m -> app.log.write("molette", m) }
         sounds = Sounds(this, app.log)
         sounds.load()
+        main.post(timerTick)
         Ui.tapSound = { if (prefs.sound && prefs.keySound) sounds.play(Sounds.Kind.TAP) }
         val reopen = reopenSection
         reopenSection = null
@@ -402,6 +471,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (preparing) { super.onDestroy(); return }
         Ui.tapSound = {}
+        main.removeCallbacks(timerTick)
         sounds.release()
         super.onDestroy()
     }
@@ -506,6 +576,10 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ bouton rotatif
 
+    private fun isKnobPress(k: Int): Boolean = prefs.knobPress.let {
+        if (it >= 0) it == k else k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (preparing) return super.dispatchKeyEvent(event)
         if (sleeping) {
@@ -513,6 +587,10 @@ class MainActivity : Activity() {
             return true
         }
         noteActivity()
+        if (event.action == KeyEvent.ACTION_DOWN && app.timer.state == KitchenTimer.State.RINGING && isKnobPress(event.keyCode)) {
+            stopTimer()
+            return true
+        }
         knobListener?.let { l ->
             if (event.action == KeyEvent.ACTION_DOWN) l(event)
             return true
@@ -521,9 +599,7 @@ class MainActivity : Activity() {
             val k = event.keyCode
             val left = prefs.knobLeft.let { if (it >= 0) it == k else k == KeyEvent.KEYCODE_DPAD_LEFT }
             val right = prefs.knobRight.let { if (it >= 0) it == k else k == KeyEvent.KEYCODE_DPAD_RIGHT }
-            val press = prefs.knobPress.let {
-                if (it >= 0) it == k else k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
-            }
+            val press = isKnobPress(k)
             val s = current
             if (s != null && currentFocus !is android.widget.EditText) {
                 if (left || right) {
@@ -730,10 +806,10 @@ class MainActivity : Activity() {
 
     /**
      * Démarre un programme ; pour la vapeur, demande d'abord s'il faut préchauffer (comme le
-     * Monsieur Cuisine Smart) ; si le contenu est chaud, demande la confirmation de mixage.
+     * Monsieur Cuisine Smart), sauf si l'étape de recette le dit déjà ([askPreheat] à false) ; si le contenu est chaud, demande la confirmation de mixage.
      */
-    fun startJob(spec: JobSpec, onHotConfirmed: () -> Unit = {}, done: (Verdict) -> Unit = {}) {
-        if (spec.kind == JobKind.STEAM && spec.smartProgram.isEmpty() && !spec.preheat) {
+    fun startJob(spec: JobSpec, askPreheat: Boolean = true, onHotConfirmed: () -> Unit = {}, done: (Verdict) -> Unit = {}) {
+        if (askPreheat && spec.kind == JobKind.STEAM && spec.smartProgram.isEmpty() && !spec.preheat) {
             askSteamPreheat(spec, onHotConfirmed, done)
             return
         }
@@ -788,8 +864,8 @@ class MainActivity : Activity() {
         }
         confirm(
             tr("Ouvrir l'appli d'origine"),
-            tr("Camybrith Cooking libère le moteur et lance l'appli Monsieur Cuisine d'origine, qui se synchronise avec les serveurs Lidl comme d'habitude.\n\n" +
-                "Revenez ensuite à Camybrith Cooking avec le bouton « Retour à Camybrith Cooking » affiché par-dessus (vous pouvez le déplacer) : les recettes seront importées automatiquement."),
+            tr("CookLog libère le moteur et lance l'appli Monsieur Cuisine d'origine, qui se synchronise avec les serveurs Lidl comme d'habitude.\n\n" +
+                "Revenez ensuite à CookLog avec le bouton « Retour à CookLog » affiché par-dessus (vous pouvez le déplacer) : les recettes seront importées automatiquement."),
             tr("Ouvrir"), icon = Icon.Kind.SYNC,
         ) {
             machine.suspendPort { v ->
@@ -798,7 +874,7 @@ class MainActivity : Activity() {
                     // Sans bouton de retour, impossible de revenir à Toque : on n'ouvre pas.
                     if (!ReturnBubble.ensurePermission(this)) {
                         main.post {
-                            toast(tr("Impossible d'afficher le bouton « Retour à Camybrith Cooking » (root ?) : ouverture annulée"), Ui.WARN)
+                            toast(tr("Impossible d'afficher le bouton « Retour à CookLog » (root ?) : ouverture annulée"), Ui.WARN)
                             machine.resumePort()
                         }
                         return@Thread
@@ -852,7 +928,7 @@ class MainActivity : Activity() {
             val ok = ReturnBubble.ensurePermission(this)
             main.post {
                 if (!ok) {
-                    toast(tr("Impossible d'afficher le bouton « Retour à Camybrith Cooking » (root ?) : ouverture annulée"), Ui.WARN)
+                    toast(tr("Impossible d'afficher le bouton « Retour à CookLog » (root ?) : ouverture annulée"), Ui.WARN)
                     return@post
                 }
                 prefs.returnBubble = true
@@ -868,6 +944,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        /** La sonnerie du minuteur reprend toutes les 3 s. */
+        private const val RING_EVERY_MS = 3_000L
         /** Partie à rouvrir après une reconstruction (langue, thème). */
         private var reopenSection: Section? = null
 

@@ -48,7 +48,10 @@ enum class StepProgram(val key: String, val kind: JobKind, val smart: SmartProgr
     SMOOTHIE("smoothie", JobKind.MANUAL, SmartProgram.SMOOTHIE),
     SOUS_VIDE("sous-vide", JobKind.MANUAL, SmartProgram.SOUS_VIDE),
     SLOW_COOK("mijoter", JobKind.MANUAL, SmartProgram.SLOW_COOK),
-    FERMENT("fermenter", JobKind.MANUAL, SmartProgram.FERMENT);
+    FERMENT("fermenter", JobKind.MANUAL, SmartProgram.FERMENT),
+    KETTLE("bouilloire", JobKind.MANUAL, SmartProgram.KETTLE),
+    RICE("riz", JobKind.MANUAL, SmartProgram.RICE),
+    EGGS("oeufs", JobKind.MANUAL, SmartProgram.EGGS);
 
     companion object {
         fun of(key: String?): StepProgram? = values().firstOrNull { it.key == key?.trim()?.lowercase() }
@@ -65,6 +68,8 @@ data class StepMachine(
     val accessory: Accessory = Accessory.BLADE,
     /** Turbo : nombre d'impulsions conseillées. */
     val pulses: Int = 0,
+    /** Vapeur : 10 min de préchauffage avant la durée. null = l'appli le demande au lancement. */
+    val preheat: Boolean? = null,
 ) {
     /** Niveau dans la table du robot piloté (les recettes sont en °C). */
     val temperatureLevel: Int get() = TemperatureTable.current.levelAtMost(tempC)
@@ -73,9 +78,11 @@ data class StepMachine(
         get() = when (program) {
             StepProgram.TURBO -> if (pulses > 0) "Turbo × $pulses" else "Turbo"
             StepProgram.KNEAD -> JobKind.KNEAD.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
-            StepProgram.STEAM -> JobKind.STEAM.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
+            StepProgram.STEAM -> JobKind.STEAM.label + " " + SafetyPolicy.formatDuration(seconds * 1000L) +
+                if (preheat == true) " · " + tr("préchauffage %d min", (Programs.STEAM_PREHEAT_MS / 60_000L).toInt()) else ""
             StepProgram.TOAST -> JobKind.TOAST.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
-            StepProgram.PUREE, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> buildString {
+            StepProgram.PUREE, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT,
+            StepProgram.KETTLE, StepProgram.RICE, StepProgram.EGGS -> buildString {
                 val p = program.smart!!
                 append(p.label).append(' ').append(SafetyPolicy.formatDuration(seconds * 1000L))
                 if (p.heated && tempC > 0) append(" · ").append(tempC).append(" °C")
@@ -99,10 +106,11 @@ data class StepMachine(
                 ms, accessory, hotBlendConfirmed, label,
             )
             StepProgram.KNEAD -> Programs.knead(ms).copy(label = label)
-            StepProgram.STEAM -> Programs.steam(ms).copy(label = label)
+            StepProgram.STEAM -> Programs.steam(ms, preheat = preheat == true).copy(label = label)
             StepProgram.TOAST -> (if (tempC > 0) Programs.toast(ms, temperatureLevel) else Programs.toast(ms)).copy(label = label)
             StepProgram.TURBO -> null
-            StepProgram.PUREE, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> {
+            StepProgram.PUREE, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT,
+            StepProgram.KETTLE, StepProgram.RICE, StepProgram.EGGS -> {
                 val p = program.smart!!
                 p.job(ms, if (tempC > 0) tempC else p.defaultC, label).copy(hotBlendConfirmed = hotBlendConfirmed)
             }
@@ -134,12 +142,27 @@ data class StepMachine(
 
 data class Weigh(val label: String, val grams: Int)
 
+/** Minuteur d'une étape sans le robot : il sonne à la fin, le moteur ne tourne jamais. */
+data class StepTimer(val seconds: Int) {
+    /** « 45 s », « 1 h 30 min ». */
+    val summary: String
+        get() = listOf(seconds / 3600 to "h", seconds / 60 % 60 to "min", seconds % 60 to "s")
+            .filter { it.first > 0 }.joinToString(" ") { "${it.first} ${it.second}" }
+
+    companion object {
+        const val MIN_S = 1
+        const val MAX_S = 24 * 3600
+    }
+}
+
 data class Step(
     val text: String,
     val machine: StepMachine? = null,
     val weigh: Weigh? = null,
     /** Réglage importé non vérifié : l'utilisateur doit le confirmer avant d'exécuter. */
     val needsReview: Boolean = false,
+    /** Seulement sans [machine] ni [weigh]. */
+    val timer: StepTimer? = null,
 )
 
 data class Recipe(
@@ -196,13 +219,16 @@ object RecipeCodec {
         "steps" to r.steps.map { s ->
             val m = linkedMapOf<String, Any?>("text" to s.text)
             s.machine?.let { mc ->
-                m["machine"] = linkedMapOf(
+                val o = linkedMapOf<String, Any?>(
                     "program" to mc.program.key, "seconds" to mc.seconds, "speed" to mc.speed,
                     "tempC" to mc.tempC, "reverse" to mc.reverse,
                     "accessory" to mc.accessory.name.lowercase(), "pulses" to mc.pulses,
                 )
+                mc.preheat?.let { o["preheat"] = it }
+                m["machine"] = o
             }
             s.weigh?.let { w -> m["weigh"] = linkedMapOf("label" to w.label, "grams" to w.grams) }
+            s.timer?.let { t -> m["timer"] = linkedMapOf("seconds" to t.seconds) }
             if (s.needsReview) m["needsReview"] = true
             m
         },
@@ -233,7 +259,9 @@ object RecipeCodec {
             val text = s.str("text")?.trim().orEmpty()
             val mc = s["machine"]?.obj()?.let { parseMachine(it) }
             val w = s["weigh"]?.obj()?.let { parseWeigh(it) }
-            if (text.isEmpty() && mc == null) null else Step(text, mc, w, s.bool("needsReview") ?: false)
+            val timer = if (mc == null && w == null) s["timer"]?.obj()?.let { parseTimer(it) } else null
+            if (text.isEmpty() && mc == null && timer == null) null
+            else Step(text, mc, w, s.bool("needsReview") ?: false, timer)
         }
         return Recipe(
             id = id,
@@ -262,7 +290,11 @@ object RecipeCodec {
         return if (g > 0) Weigh(m.str("label")?.trim().orEmpty(), g) else null
     }
 
-    /** Réglage d'une étape (`{program, seconds, speed, tempC, reverse, accessory, pulses}`), null si programme inconnu. */
+    /** Minuteur d'une étape (`{seconds}`, 1 s à 24 h), null hors limites. */
+    fun parseTimer(m: Map<String, Any?>): StepTimer? =
+        m.int("seconds")?.takeIf { it in StepTimer.MIN_S..StepTimer.MAX_S }?.let { StepTimer(it) }
+
+    /** Réglage d'une étape (`{program, seconds, speed, tempC, reverse, accessory, pulses, preheat}`), null si programme inconnu. */
     fun parseMachine(m: Map<String, Any?>): StepMachine? {
         val program = StepProgram.of(m.str("program")) ?: return null
         val acc = Accessory.values().firstOrNull { it.name.equals(m.str("accessory"), true) } ?: Accessory.BLADE
@@ -274,6 +306,7 @@ object RecipeCodec {
             reverse = m.bool("reverse") ?: false,
             accessory = acc,
             pulses = (m.int("pulses") ?: 0).coerceAtLeast(0),
+            preheat = if (program == StepProgram.STEAM) m.bool("preheat") else null,
         )
     }
 
@@ -320,7 +353,8 @@ fun StepMachine.toSetting(): Setting = Setting(
         StepProgram.STEAM -> Operation.STEAM
         StepProgram.TOAST -> Operation.TOAST
         StepProgram.TURBO -> Operation.TURBO
-        StepProgram.PUREE, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> Operation.STANDARD
+        StepProgram.PUREE, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT,
+            StepProgram.KETTLE, StepProgram.RICE, StepProgram.EGGS -> Operation.STANDARD
     },
     speed, temperatureLevel, if (reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE,
 )

@@ -1,4 +1,4 @@
-"""Marque Camybrith Cooking : cocotte orange et trois volutes de vapeur, mot-symbole Poppins.
+"""Marque CookLog : cocotte orange et trois volutes de vapeur, mot-symbole Poppins.
 Dessin en suréchantillonnage (x3) pour des bords nets."""
 import math, os
 from PIL import Image, ImageDraw, ImageFont
@@ -9,7 +9,6 @@ WHITE = (243, 244, 246)
 GREY = (150, 155, 165)
 _FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main", "assets", "fonts")
 FONT_BOLD = os.path.join(_FONTS, "Poppins-Bold.ttf")
-FONT_LIGHT = os.path.join(_FONTS, "Poppins-Light.ttf")
 SS = 3
 
 def ease(t):
@@ -64,19 +63,9 @@ def draw_mark(d, cx, cy, size, pot=1.0, steam=(1.0, 1.0, 1.0), phase=0.0, steam_
 def draw_words(img, cx, y, size, alpha=1.0, slide=0.0):
     d = ImageDraw.Draw(img)
     f1 = ImageFont.truetype(FONT_BOLD, int(size))
-    f2 = ImageFont.truetype(FONT_LIGHT, int(size * 0.42))
-    t1 = "Camybrith"
+    t1 = "CookLog"
     w1 = d.textlength(t1, font=f1)
     d.text((cx - w1 / 2, y + slide), t1, font=f1, fill=mix(BG, WHITE, alpha))
-    t2 = "COOKING"
-    sp = size * 0.2
-    widths = [d.textlength(ch, font=f2) for ch in t2]
-    total = sum(widths) + sp * (len(t2) - 1)
-    x = cx - total / 2
-    yy = y + size * 1.18 - slide * 0.5
-    for ch, cw in zip(t2, widths):
-        d.text((x, yy), ch, font=f2, fill=mix(BG, ORANGE, alpha))
-        x += cw + sp
 
 def frame(w, h, pot=1.0, steam=(1, 1, 1), phase=0.0, words=1.0, slide=0.0, steam_alpha=1.0, bg=BG):
     big = Image.new("RGB", (w * SS, h * SS), bg)

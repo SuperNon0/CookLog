@@ -15,7 +15,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Animation d'ouverture Camybrith Cooking : la cocotte apparaît, la vapeur monte, puis le nom.
+ * Animation d'ouverture CookLog : la cocotte apparaît, la vapeur monte, puis le nom.
  * Même dessin que le logo de démarrage et l'animation du robot (tools/smart, marque.py).
  * Même chronologie que l'animation du robot (30 images), en 1,6 s, puis la vapeur ondule 0,5 s et
  * tout s'efface en 0,3 s. Un appui la passe. Police Poppins (assets/fonts, licence OFL).
@@ -27,7 +27,6 @@ class SplashView(c: Context, private val onDone: () -> Unit) : View(c) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val bold = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = font("Poppins-Bold", Typeface.DEFAULT_BOLD); textAlign = Paint.Align.CENTER }
-    private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = font("Poppins-Light", Typeface.create("sans-serif-light", Typeface.NORMAL)) }
     private val r = RectF()
     private val path = Path()
     private var anim: ValueAnimator? = null
@@ -142,18 +141,7 @@ class SplashView(c: Context, private val onDone: () -> Unit) : View(c) {
             val slide = 24f * (h / 800f) * (1 - words)
             bold.textSize = ts
             bold.color = mix(BRAND_BG, WHITE, words)
-            canvas.drawText("Camybrith", cx, h * 0.56f + slide - bold.fontMetrics.ascent, bold)
-            light.textSize = ts * 0.42f
-            light.color = mix(BRAND_BG, BRAND_ORANGE, words)
-            val word = "COOKING"
-            val sp = ts * 0.2f
-            val widths = FloatArray(word.length) { light.measureText(word[it].toString()) }
-            var x = cx - (widths.sum() + sp * (word.length - 1)) / 2
-            val y = h * 0.56f + ts * 1.18f - slide * 0.5f - light.fontMetrics.ascent
-            for (k in word.indices) {
-                canvas.drawText(word[k].toString(), x, y, light)
-                x += widths[k] + sp
-            }
+            canvas.drawText("CookLog", cx, h * 0.56f + slide - bold.fontMetrics.ascent, bold)
         }
     }
 }

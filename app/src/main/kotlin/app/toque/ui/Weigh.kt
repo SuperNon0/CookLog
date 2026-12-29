@@ -78,6 +78,8 @@ class WeighSession(private val a: MainActivity, target: WeighTarget) {
         note.text = if (t.unit.volume) tr("La balance pèse en grammes : %s font environ %d g. L'appli convertit pour vous.",
             format(t.amount, t.unit) + " " + unitLabel(t.unit) + if (t.label.isNotEmpty()) " " + tr("de %s", t.label) else "", t.grams)
         else tr("Le zéro est fait tout seul en arrivant sur cette pesée.")
+        if (t.tooHeavy) note.text = tr("Plus de %d g : la balance ne va pas jusque-là. Pesez en plusieurs fois.", Weighing.MAX_GRAMS)
+        note.setTextColor(if (t.tooHeavy) Ui.WARN else Ui.TEXT3)
         reading.text = "0"
         update(a.snapshot)
     }

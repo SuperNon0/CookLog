@@ -11,7 +11,9 @@ import app.toque.core.i18n.tr
 import app.toque.core.recipes.Ingredients
 import app.toque.core.recipes.McOnline
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.Scaling
 import app.toque.core.recipes.Step
+import app.toque.core.recipes.Weighing
 import app.toque.recipes.Reviews
 import app.toque.ui.Icon
 import app.toque.ui.ImageLoader
@@ -19,9 +21,15 @@ import app.toque.ui.MainActivity
 import app.toque.ui.Screen
 import app.toque.ui.Section
 import app.toque.ui.Ui
+import app.toque.ui.accelerateOnHold
 
 /** Fiche recette : photo et actions à gauche ; ingrédients, étapes et avis à droite, en onglets. */
-class RecipeScreen(a: MainActivity, private val recipe: Recipe) : Screen(a) {
+class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
+    /** Multiplicateur choisi pour cette cuisson ; la recette enregistrée ne change pas. */
+    private var factor = 1.0
+    private var recipe = base
+    private lateinit var meta: LinearLayout
+    private lateinit var scaleBox: LinearLayout
     override val title = recipe.title
     override val section = Section.RECIPES
     override val subtitle: String
@@ -51,10 +59,8 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe) : Screen(a) {
         ImageLoader.load(img, a.app.recipes.imageFile(recipe.image), Ui.u(420))
         left.addView(header, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
 
-        val meta = Ui.horizontal(c)
-        if (recipe.totalMinutes > 0) meta.addView(Ui.chip(c, Ui.minutes(recipe.totalMinutes), Icon.Kind.CLOCK), Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))
-        if (recipe.servings > 0) meta.addView(Ui.chip(c, tr("%d pers.", recipe.servings), Icon.Kind.PLATE), Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))
-        meta.addView(Ui.chip(c, when (recipe.difficulty) { 1 -> tr("Facile"); 2 -> tr("Moyen"); else -> tr("Difficile") }, Icon.Kind.STAR))
+        meta = Ui.horizontal(c)
+        refreshMeta()
         left.addView(meta, Ui.lp(t = 12))
 
         // Auteur et note du site.
@@ -65,9 +71,13 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe) : Screen(a) {
             left.addView(Ui.ellipsize(Ui.text(c, byline.joinToString("   "), 14.5f, Ui.TEXT2)), Ui.lp(t = 10))
         }
 
+        scaleBox = Ui.vertical(c)
+        refreshScale()
+        left.addView(scaleBox, Ui.lp(t = 12))
+
         val actions = Ui.horizontal(c)
         actions.addView(Ui.button(c, tr("Cuisiner"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 60, textSize = 20f) {
-            a.push(CookScreen(a, recipe, 0))
+            a.push(CookScreen(a, base, 0, factor))
         }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(10) })
         favButton = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.STAR, height = 60, textSize = 22f) { toggleFavorite() }
         favButton.contentDescription = tr("Favori")
@@ -87,6 +97,90 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe) : Screen(a) {
         showTab(if (recipe.ingredients.isEmpty()) 1 else 0)
         refreshFavorite()
         return root
+    }
+
+    private fun refreshMeta() {
+        meta.removeAllViews()
+        if (recipe.totalMinutes > 0) meta.addView(Ui.chip(c, Ui.minutes(recipe.totalMinutes), Icon.Kind.CLOCK), Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))
+        if (recipe.servings > 0) meta.addView(Ui.chip(c, tr("%d pers.", recipe.servings), Icon.Kind.PLATE), Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))
+        meta.addView(Ui.chip(c, when (recipe.difficulty) { 1 -> tr("Facile"); 2 -> tr("Moyen"); else -> tr("Difficile") }, Icon.Kind.STAR))
+    }
+
+    // ------------------------------------------------------------------ multiplicateur
+
+    private fun refreshScale() {
+        scaleBox.removeAllViews()
+        val total = Scaling.totalGrams(base)
+        // Rien à multiplier : ni ingrédient chiffré, ni pesée.
+        if (total <= 0 && base.allIngredients.none { i -> i.qty.any { it.isDigit() } }) return
+        val preset = PRESETS.indexOfFirst { Math.abs(it - factor) < 1e-6 }
+        val options = ArrayList<Pair<Icon.Kind?, String>>()
+        for (p in PRESETS) options += null to "×" + Scaling.label(p)
+        if (total > 0) options += null to if (preset < 0) "×" + Scaling.label(factor) else tr("Masse…")
+        scaleBox.addView(Ui.segmented(c, options, if (preset >= 0) preset else PRESETS.size) { i ->
+            if (i < PRESETS.size) setFactor(PRESETS[i]) else { refreshScale(); chooseMass(total) }
+        }, Ui.lp(Ui.WRAP, Ui.WRAP))
+        if (!Scaling.isOne(factor)) scaleBox.addView(Ui.text(c, tr("Durées de la recette à ×1, vérifiez la cuisson."), 14.5f, Ui.WARN), Ui.lp(t = 8))
+        val heavy = Scaling.tooHeavy(recipe)
+        if (heavy.isNotEmpty()) {
+            val names = heavy.take(2).joinToString(", ") { (if (it.label.isEmpty()) "" else it.label + " ") + tr("%d g", it.grams) }
+            scaleBox.addView(Ui.ellipsize(Ui.text(c, tr("Plus de %d g : %s. À peser en plusieurs fois.", Weighing.MAX_GRAMS, names), 14.5f, Ui.DANGER), 2), Ui.lp(t = 6))
+        }
+    }
+
+    private fun setFactor(f: Double) {
+        factor = Scaling.clamp(f)
+        recipe = Scaling.scale(base, factor)
+        // Les avis ne dépendent pas des quantités.
+        panes.remove(0)
+        panes.remove(1)
+        refreshMeta()
+        refreshScale()
+        showTab(tab)
+    }
+
+    /** Masse totale voulue : le multiplicateur s'en déduit. */
+    private fun chooseMass(total: Int) {
+        val low = Math.max(1, Math.ceil(total * Scaling.MIN).toInt())
+        val high = Math.floor(total * Scaling.MAX).toInt()
+        var grams = Math.round(total * factor).toInt().coerceIn(low, high)
+        val card = Ui.vertical(c)
+        card.background = Ui.round(Ui.SURFACE, 26f)
+        card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(22))
+        card.addView(Ui.title(c, tr("Masse totale voulue"), 25f))
+        card.addView(Ui.text(c, tr("À ×1, les ingrédients en grammes ou en litres font environ %d g. Ceux qu'on compte (œufs, gousses…) ne sont pas dans ce total.", total),
+            16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 10))
+        val value = Ui.text(c, "", 48f, Ui.TEXT, Ui.LIGHT).apply { gravity = Gravity.CENTER }
+        val result = Ui.text(c, "", 17f, Ui.ACCENT, Ui.MEDIUM).apply { gravity = Gravity.CENTER }
+        fun show() {
+            value.text = tr("%d g", grams)
+            result.text = "×" + Scaling.label(grams.toDouble() / total)
+        }
+        val row = Ui.horizontal(c)
+        for (d in intArrayOf(-100, -10)) row.addView(massButton(d) { grams = (grams + d).coerceIn(low, high); show() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
+        val middle = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
+        middle.addView(value)
+        middle.addView(result)
+        row.addView(middle, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        for (d in intArrayOf(10, 100)) row.addView(massButton(d) { grams = (grams + d).coerceIn(low, high); show() }, Ui.lp(Ui.WRAP, Ui.WRAP, l = 8))
+        card.addView(row, Ui.lp(t = 18, b = 22))
+        val end = Ui.horizontal(c, Gravity.END or Gravity.CENTER_VERTICAL)
+        end.addView(Ui.button(c, tr("Annuler"), Ui.Style.GHOST, height = 52) { a.closeOverlay() })
+        end.addView(Ui.spacer(c, w = 12))
+        end.addView(Ui.button(c, tr("Appliquer"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52) {
+            a.closeOverlay()
+            setFactor(Scaling.factorFor(base, grams) ?: 1.0)
+        })
+        card.addView(end)
+        show()
+        a.showOverlay(card, 680)
+    }
+
+    /** « −100 », « +10 »… ; maintenu, le pas se répète. */
+    private fun massButton(delta: Int, step: () -> Unit): View {
+        val b = Ui.button(c, if (delta < 0) "−${-delta}" else "+$delta", Ui.Style.SECONDARY, height = 54, textSize = 18f) {}
+        accelerateOnHold(b, step)
+        return b
     }
 
     private fun showTab(i: Int) {
@@ -236,7 +330,9 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe) : Screen(a) {
         val col = Ui.vertical(c)
         if (s.text.isNotBlank()) col.addView(Ui.text(c, s.text, 17f, Ui.TEXT).apply { setLineSpacing(0f, 1.18f) })
         val chips = Ui.horizontal(c)
-        s.weigh?.let { chips.addView(Ui.chip(c, tr("Peser %d g", it.grams), Icon.Kind.SCALE, Ui.COOL, Ui.COOL_SOFT, size = 14f), Ui.lp(Ui.WRAP, Ui.WRAP, r = 8)) }
+        s.weigh?.let { chips.addView(Ui.chip(c, tr("Peser %d g", it.grams), if (it.grams > Weighing.MAX_GRAMS) Icon.Kind.WARNING else Icon.Kind.SCALE,
+            if (it.grams > Weighing.MAX_GRAMS) Ui.WARN else Ui.COOL, if (it.grams > Weighing.MAX_GRAMS) Ui.WARN_SOFT else Ui.COOL_SOFT, size = 14f), Ui.lp(Ui.WRAP, Ui.WRAP, r = 8)) }
+        s.timer?.let { chips.addView(Ui.chip(c, tr("Minuteur : %s", it.summary), Icon.Kind.TIMER, Ui.COOL, Ui.COOL_SOFT, 14f)) }
         s.machine?.let { m ->
             val ok = m.valid
             chips.addView(Ui.chip(c, m.summary, if (ok) Icon.Kind.POT else Icon.Kind.WARNING,
@@ -262,8 +358,12 @@ class RecipeScreen(a: MainActivity, private val recipe: Recipe) : Screen(a) {
         }
     }
 
+    private companion object {
+        val PRESETS = doubleArrayOf(0.5, 1.0, 2.0)
+    }
+
     override fun onKnobPress(): Boolean {
-        a.push(CookScreen(a, recipe, 0))
+        a.push(CookScreen(a, base, 0, factor))
         return true
     }
 }

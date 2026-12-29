@@ -223,7 +223,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
 
         // ---- Recettes Lidl
         val lidl = section(tr("Recettes Lidl"), Icon.Kind.SYNC)
-        lidl.addView(Ui.text(c, tr("Camybrith Cooking télécharge lui-même les recettes officielles du %s sur monsieur-cuisine.com (sans compte).", a.prefs.activeRobot.label),
+        lidl.addView(Ui.text(c, tr("CookLog télécharge lui-même les recettes officielles du %s sur monsieur-cuisine.com (sans compte).", a.prefs.activeRobot.label),
             16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) })
         syncText = Ui.text(c, "", 16f, Ui.TEXT)
         lidl.addView(syncText, Ui.lp(t = 10))
@@ -241,7 +241,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         // ---- Recettes d'autres robots
         val other = section(tr("Recettes d'autres robots"), Icon.Kind.SYNC)
         val imp = FileImport(a, a.app.recipes, a.app.log)
-        other.addView(Ui.text(c, tr("Vos propres recettes écrites pour un autre robot (fichier JSON, réglages du type « 10 s/vitesse 5 ») ou au format Camybrith Cooking déposées dans %s sont converties pour le Monsieur Cuisine Smart : vitesses, températures, Varoma en vapeur, pétrin en malaxage. Les réglages modifiés sont à vérifier avant de lancer.",
+        other.addView(Ui.text(c, tr("Vos propres recettes écrites pour un autre robot (fichier JSON, réglages du type « 10 s/vitesse 5 ») ou au format CookLog déposées dans %s sont converties pour le Monsieur Cuisine Smart : vitesses, températures, Varoma en vapeur, pétrin en malaxage. Les réglages modifiés sont à vérifier avant de lancer.",
             "Android/data/${c.packageName}/files/import/"), 15f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) })
         val importText = Ui.text(c, "", 16f, Ui.TEXT)
         fun paintImport() {
@@ -334,7 +334,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         tools.addView(link(tr("Paramètres Android")) { a.openAndroidSettings() })
         tools.addView(link(tr("Revenir à l'appli d'origine")) { restoreVendor() })
         val version = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName } catch (_: Exception) { "?" }
-        tools.addView(Ui.text(c, tr("Camybrith Cooking %s · protocole d'après le Monsieur Cuisine Developer SDK (licence MIT). " +
+        tools.addView(Ui.text(c, tr("CookLog %s · d'après Camybrith Cooking et le Monsieur Cuisine Developer SDK (licence MIT). " +
             "Projet indépendant, non affilié à Lidl ni à SilverCrest.", version), 14f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 12))
 
         renderMenu()
@@ -512,7 +512,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         if (mode == Prefs.Mode.HARDWARE && a.prefs.mode != Prefs.Mode.HARDWARE) {
             a.confirm(
                 tr("Piloter la vraie machine"),
-                tr("Camybrith Cooking va prendre le contrôle du moteur et de la chauffe à la place de l'appli d'origine.\n\n" +
+                tr("CookLog va prendre le contrôle du moteur et de la chauffe à la place de l'appli d'origine.\n\n" +
                     "Premier essai : bol vide, couvercle fermé, à portée de l'interrupteur principal. " +
                     "Si quoi que ce soit semble anormal, coupez l'interrupteur."),
                 tr("Continuer"), danger = true,
@@ -556,8 +556,8 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     private fun restoreVendor() {
         a.confirm(
             tr("Revenir à l'appli d'origine"),
-            tr("Camybrith Cooking libère le moteur, rend l'accès à l'appli Monsieur Cuisine d'origine et passe en mode Démo. " +
-                "Camybrith Cooking ne s'ouvrira plus au démarrage du robot."),
+            tr("CookLog libère le moteur, rend l'accès à l'appli Monsieur Cuisine d'origine et passe en mode Démo. " +
+                "CookLog ne s'ouvrira plus au démarrage du robot."),
             tr("Revenir"),
         ) {
             a.prefs.mode = Prefs.Mode.DEMO
@@ -580,7 +580,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     private fun sync(online: Boolean) {
         if (syncing) return
         if (!online && a.prefs.mode != Prefs.Mode.HARDWARE) {
-            a.toast(tr("Disponible une fois Camybrith Cooking installé sur le robot (mode Machine réelle)"), Ui.WARN)
+            a.toast(tr("Disponible une fois CookLog installé sur le robot (mode Machine réelle)"), Ui.WARN)
             return
         }
         syncing = true
@@ -624,7 +624,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     private fun refreshSync() {
         val last = a.prefs.lastSyncResult
         syncText.text = (if (last.isEmpty()) tr("Jamais synchronisé") else tr("Dernière synchro le %s", last)) +
-            "\n" + tr("%d recettes dans Camybrith Cooking", a.app.recipes.count)
+            "\n" + tr("%d recettes dans CookLog", a.app.recipes.count)
     }
 
     // ------------------------------------------------------------------ mises à jour
@@ -640,10 +640,10 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         updText.text = when (upd) {
             Upd.IDLE -> installed + "\n" + tr("Les nouvelles versions sont publiées sur GitHub.")
             Upd.CHECKING -> installed + "\n" + tr("Recherche sur GitHub…")
-            Upd.UP_TO_DATE -> installed + "\n" + tr("Camybrith Cooking est à jour.")
+            Upd.UP_TO_DATE -> installed + "\n" + tr("CookLog est à jour.")
             Upd.AVAILABLE -> installed + "\n" + tr("Nouvelle version disponible : %s", label(r)) + notes(r)
             Upd.DOWNLOADING -> tr("Téléchargement de la version %s… %d %%", label(r), updPercent)
-            Upd.INSTALLING -> tr("Installation de la version %s… Le robot va redémarrer tout seul, puis Camybrith Cooking se rouvre.", label(r))
+            Upd.INSTALLING -> tr("Installation de la version %s… Le robot va redémarrer tout seul, puis CookLog se rouvre.", label(r))
             Upd.ERROR -> installed + "\n" + updMessage
         }
         updButtons.removeAllViews()
@@ -714,7 +714,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         a.confirm(
             tr("Version %s disponible", label(r)),
             notes(r).trim().let { if (it.isEmpty()) "" else it + "\n\n" } +
-                tr("Camybrith Cooking va la télécharger depuis GitHub, l'installer puis redémarrer le robot (une à deux minutes). " +
+                tr("CookLog va la télécharger depuis GitHub, l'installer puis redémarrer le robot (une à deux minutes). " +
                     "Le moteur reste arrêté pendant l'opération."),
             tr("Installer"), tr("Plus tard"), icon = Icon.Kind.SYNC,
         ) {

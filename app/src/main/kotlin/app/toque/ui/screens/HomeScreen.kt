@@ -201,7 +201,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             return
         }
         a.open(Section.RECIPES)
-        a.push(CookScreen(a, r, a.prefs.guidedStep))
+        a.push(CookScreen(a, r, a.prefs.guidedStep, a.prefs.guidedFactor))
     }
 
     private fun refreshClock() {
@@ -234,10 +234,10 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val fridgeTile = if (!fridge.available) null else quick(Icon.Kind.FRIDGE, tr("Mon frigo"), tr("Que cuisiner avec ce que j'ai"),
             Ui.ACCENT, Ui.ACCENT_SOFT, fridge.items.size) { a.push(FridgeScreen(a)) }
         if (entry != null) {
-            val r = repo.get(entry.id)
+            val r = repo.get(entry.id)?.let { app.toque.core.recipes.Scaling.scale(it, a.prefs.guidedFactor) }
             val steps = r?.steps?.size ?: 0
             val step = a.prefs.guidedStep.coerceIn(0, maxOf(0, steps - 1))
-            val stepText = r?.steps?.getOrNull(step)?.let { s -> (s.text.ifBlank { s.machine?.summary ?: "" }).substringBefore('.').take(60) } ?: ""
+            val stepText = r?.steps?.getOrNull(step)?.let { s -> (s.text.ifBlank { s.machine?.summary ?: s.timer?.let { t -> tr("Minuteur : %s", t.summary) } ?: "" }).substringBefore('.').take(60) } ?: ""
             shortcuts.addView(resumeCard(entry.id, entry.title, entry.image, step, maxOf(steps, 1), stepText),
                 LinearLayout.LayoutParams(0, Ui.MATCH, 1.7f).apply { rightMargin = gap })
             if (fridgeTile != null) shortcuts.addView(fridgeTile, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = gap })

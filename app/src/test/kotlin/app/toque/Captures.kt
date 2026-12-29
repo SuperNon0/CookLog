@@ -184,6 +184,71 @@ class CapturesFrigo : Captures() {
     fun sombre() = tour("dark")
 }
 
+/** Multiplicateur, minuteur et nouvelles étapes d'une recette guidée. */
+class CapturesRecetteGuidee : Captures() {
+    private val rice = Recipe(
+        id = "g1", title = "Riz au lait de coco", category = "Dessert", servings = 4, totalMinutes = 60,
+        ingredients = listOf(IngredientGroup(items = listOf(
+            Ingredient("2,6", "kg", "riz rond"), Ingredient("80", "cl", "lait de coco"), Ingredient("2", "", "citrons verts")))),
+        steps = listOf(
+            Step("Pesez le riz.", weigh = Weigh("riz rond", 2600)),
+            Step("Faites cuire le riz.", StepMachine(app.toque.core.recipes.StepProgram.RICE, 1800, tempC = 100)),
+            Step("Laissez reposer sous un torchon.", timer = app.toque.core.recipes.StepTimer(900)),
+            Step("Réchauffez à la vapeur.", StepMachine(app.toque.core.recipes.StepProgram.STEAM, 600, preheat = true)),
+            Step("Servez avec 80 cl de lait de coco."),
+        ),
+    )
+
+    @Test
+    fun tour() {
+        val a = activity { p ->
+            p.theme = "light"
+            p.language = "fr"
+            app.toque.core.i18n.I18n.select("fr")
+            p.robot = "smart"
+            p.guidedRecipe = ""
+        }
+        samples(a)
+        a.app.machine.preview(ready())
+        a.open(app.toque.ui.Section.RECIPES)
+        val sheet = app.toque.ui.screens.RecipeScreen(a, rice)
+        push(a, sheet)
+        fun call(o: Any, name: String, vararg args: Any) = o.javaClass.declaredMethods.first { it.name == name && it.parameterCount == args.size }
+            .apply { isAccessible = true }.invoke(o, *args)
+        shot(a, "guide-1-fiche")
+        call(sheet, "setFactor", 2.0)
+        shot(a, "guide-2-fiche-x2")
+        call(sheet, "chooseMass", app.toque.core.recipes.Scaling.totalGrams(rice))
+        shot(a, "guide-3-masse")
+        a.closeOverlay()
+
+        val cook = app.toque.ui.screens.CookScreen(a, rice, 0, 2.0)
+        push(a, cook)
+        shot(a, "guide-4-pesee-trop-lourde")
+        call(cook, "go", 1)
+        shot(a, "guide-5-riz")
+        call(cook, "go", 2)
+        shot(a, "guide-6-minuteur")
+        org.junit.Assert.assertTrue(cook.onKnobPress())
+        shot(a, "guide-7-minuteur-en-cours")
+        val t = a.app.timer
+        org.junit.Assert.assertTrue(t.isFor("g1", 2))
+        org.junit.Assert.assertEquals(2.0, a.prefs.guidedFactor, 1e-6)
+        call(cook, "go", 3)
+        org.junit.Assert.assertTrue(cook.subtitle, cook.subtitle.contains("Minuteur"))
+        shot(a, "guide-8-vapeur-minuteur-ailleurs")
+        // Fin du minuteur : il sonne, le robot n'a rien reçu.
+        idle(15 * 60_000L)
+        org.junit.Assert.assertEquals(app.toque.core.recipes.KitchenTimer.State.RINGING, t.state)
+        shot(a, "guide-9-sonnerie")
+        org.junit.Assert.assertFalse(a.snapshot.busy)
+        a.stopTimer()
+        org.junit.Assert.assertFalse(t.active)
+        call(cook, "go", 4)
+        shot(a, "guide-10-quantites")
+    }
+}
+
 class CapturesInterface : Captures() {
     private fun tour(theme: String) {
         val a = activity { p ->
@@ -262,7 +327,7 @@ class CapturesInterface : Captures() {
         shot(b, "$theme-13-balance")
         b.open(app.toque.ui.Section.SETTINGS)
         shot(b, "$theme-14-reglages")
-        b.confirm("Piloter la vraie machine", "Camybrith Cooking va prendre le contrôle du moteur et de la chauffe à la place de l'appli d'origine.", "Continuer", danger = true) {}
+        b.confirm("Piloter la vraie machine", "CookLog va prendre le contrôle du moteur et de la chauffe à la place de l'appli d'origine.", "Continuer", danger = true) {}
         shot(b, "$theme-15-dialogue")
         b.closeOverlay()
         b.toast("Ajoutée aux favoris", app.toque.ui.Ui.OK)

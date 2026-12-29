@@ -49,7 +49,7 @@ class ReturnBubble : Service() {
         v.background = Ui.round(Ui.ACCENT, 32f, 0x66000000, 2f)
         v.elevation = Ui.uf(8f)
         v.addView(Icon(this, Icon.Kind.BACK, DARK), LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)).apply { rightMargin = Ui.u(8) })
-        v.addView(Ui.text(this, tr("Retour à Camybrith Cooking"), 19f, DARK, Ui.MEDIUM))
+        v.addView(Ui.text(this, tr("Retour à CookLog"), 19f, DARK, Ui.MEDIUM))
 
         @Suppress("DEPRECATION")
         val type = if (Build.VERSION.SDK_INT >= 26) TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE

@@ -26,6 +26,9 @@ class ToqueApp : Application() {
     val fridge: Fridge by lazy { Fridge(this) }
     val homeAssistant: HomeAssistant by lazy { HomeAssistant(this) }
 
+    /** Minuteur d'une étape sans le robot ; gardé ici pour survivre à un changement d'écran ou de thème. */
+    val timer = app.toque.core.recipes.KitchenTimer { android.os.SystemClock.elapsedRealtime() }
+
     /** Recette guidée affichée et son étape (pour MQTT) ; null hors de l'écran de recette. */
     @Volatile var cooking: Pair<app.toque.core.recipes.Recipe, Int>? = null
     /** Dernière anomalie du compilateur repérée (vide si aucune) : affichée par l'interface. */

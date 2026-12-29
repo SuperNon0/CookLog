@@ -111,6 +111,7 @@ internal object Conversion {
                     review = it.needsReview,
                     manual = it.machine == null && it.text.contains(Cookidoo.MANUAL_MARK),
                     weigh = it.weigh?.let { w -> tr("Peser %d g", w.grams) + if (w.label.isEmpty()) "" else " · " + w.label }.orEmpty(),
+                    timer = it.timer?.let { t -> tr("Minuteur : %s", t.summary) }.orEmpty(),
                     problems = it.machine?.violations()?.map { v -> v.message }.orEmpty(),
                 )
             },
@@ -327,8 +328,10 @@ internal fun Application.editorModule(store: RecipeStore, host: EditorHost) {
                         reverse = s.machine!!.reverse,
                         whisk = s.machine!!.accessory == app.toque.core.machine.Accessory.WHISK,
                         pulses = s.machine!!.pulses,
+                        preheat = s.machine!!.preheat,
                     ),
                 )
+                s.timer != null -> EditorStep(text = s.text, timer = Timer(s.timer!!.seconds))
                 s.weigh != null -> EditorStep(text = s.text, weigh = Weighing(s.weigh!!.label, s.weigh!!.grams))
                 else -> Weigh.fromText(s.text)?.let { (label, grams) -> EditorStep(text = s.text, weigh = Weighing(label, grams)) }
                     ?: EditorStep(text = s.text)

@@ -326,6 +326,13 @@ class Prefs(context: Context) {
             p.edit().putInt("guidedStep", v).commit()
         }
 
+    /** Multiplicateur des quantités de la recette guidée. */
+    var guidedFactor: Double
+        get() = p.getFloat("guidedFactor", 1f).toDouble()
+        set(v) {
+            p.edit().putFloat("guidedFactor", v.toFloat()).commit()
+        }
+
     companion object {
         fun isR818Board(): Boolean = try {
             val hw = android.os.Build.HARDWARE.lowercase()

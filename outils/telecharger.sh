@@ -8,7 +8,7 @@
 # La bêta est publiée en préversion : l'appli et la version publique de ce script ne la voient pas.
 set -eu
 RACINE=$(cd "$(dirname "$0")/.." && pwd)
-DEPOT=${DEPOT:-Tidusneo/camybrith-cooking}
+DEPOT=${DEPOT:-SuperNon0/CookLog}
 CANAL=${1:-publique}
 command -v curl >/dev/null || { echo "La commande curl manque (sous Ubuntu : sudo apt install curl)."; exit 1; }
 case "$CANAL" in

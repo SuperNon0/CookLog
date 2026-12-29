@@ -2,6 +2,33 @@
 
 🇫🇷 Français, puis 🇬🇧 English.
 
+## À venir · Next
+
+### CookLog
+
+* L'appli s'appelle maintenant **CookLog**. C'est une copie de
+  [Camybrith Cooking](https://github.com/Tidusneo/camybrith-cooking) (licence MIT). Les mises à jour
+  viennent du dépôt SuperNon0/CookLog.
+* **Étapes de recette** : chauffer l'eau, cuire du riz et cuire des œufs, aussi dans l'éditeur web.
+  Une étape vapeur peut préciser ses 10 min de préchauffage.
+* **Minuteur** pour les étapes sans le robot : il sonne à la fin, moteur et chauffe arrêtés.
+* **Quantités ×0,5, ×1, ×2 ou d'après une masse totale**, sur la fiche de la recette. Les durées ne
+  changent pas. Une pesée de plus de 5000 g est signalée.
+* **Limites plus strictes**, celles de la notice : 10 min au-delà de la vitesse 6, 2 min pour Mixer et
+  Smoothie, Mijoter de 60 à 95 °C, Fermenter de 37 à 50 °C, riz 40 min.
+
+### 🇬🇧 English
+
+* The app is now called **CookLog**, a copy of Camybrith Cooking (MIT licence). Updates come from the
+  SuperNon0/CookLog repository.
+* **Recipe steps**: heat water, cook rice, cook eggs, also in the web editor. A steam step can set its
+  10 min preheating.
+* **Timer** for steps without the robot: it rings at the end, motor and heating off.
+* **Quantities ×0.5, ×1, ×2 or from a total weight** on the recipe page. Times do not change. A weighing
+  above 5000 g is flagged.
+* **Stricter limits**, from the manual: 10 min above speed 6, 2 min for Blend and Smoothie, Slow cook 60
+  to 95 °C, Ferment 37 to 50 °C, rice 40 min.
+
 ## 1.6.0
 
 ### Mon frigo, programmes et Home Assistant

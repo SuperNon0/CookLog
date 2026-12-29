@@ -156,7 +156,7 @@ class Updater(private val context: Context) {
         val pi = context.packageManager.getPackageArchiveInfo(file.path, 0)
         if (pi == null || pi.packageName != Ipc.PILOT_PACKAGE) {
             file.delete()
-            throw Failure(tr("Le fichier téléchargé n'est pas le pilote moteur de Camybrith Cooking"))
+            throw Failure(tr("Le fichier téléchargé n'est pas le pilote moteur de CookLog"))
         }
         if (pi.versionCode < pilotCode) { file.delete(); throw Failure(tr("Cette version est plus ancienne que celle installée")) }
         if (pi.versionCode == pilotCode && !sameCodeOk) { file.delete(); return null }
@@ -171,7 +171,7 @@ class Updater(private val context: Context) {
     private fun verify(file: File, sameCodeOk: Boolean = false) {
         val pi = context.packageManager.getPackageArchiveInfo(file.path, 0)
         if (pi == null) { file.delete(); throw Failure(tr("Le fichier téléchargé n'est pas une appli valide")) }
-        if (pi.packageName != context.packageName) { file.delete(); throw Failure(tr("Le fichier téléchargé n'est pas Camybrith Cooking")) }
+        if (pi.packageName != context.packageName) { file.delete(); throw Failure(tr("Le fichier téléchargé n'est pas CookLog")) }
         if (pi.versionCode < installedCode || (pi.versionCode == installedCode && !sameCodeOk)) {
             file.delete(); throw Failure(tr("Cette version n'est pas plus récente que celle installée"))
         }
@@ -226,7 +226,7 @@ class Updater(private val context: Context) {
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
         c.instanceFollowRedirects = true
-        c.setRequestProperty("User-Agent", "CamybrithCooking/$installedVersion (Android)")
+        c.setRequestProperty("User-Agent", "CookLog/$installedVersion (Android)")
         c.setRequestProperty("Accept", accept)
         return c
     }
@@ -245,7 +245,7 @@ class Updater(private val context: Context) {
 
         fun explain(result: String): String = when {
             result.contains("UPDATE_INCOMPATIBLE") || result.contains("SIGNATURE") ->
-                tr("La version installée n'a pas la même signature. Désinstallez Camybrith Cooking une fois, puis installez la version de GitHub.")
+                tr("La version installée n'a pas la même signature. Désinstallez CookLog une fois, puis installez la version de GitHub.")
             result.contains("INSUFFICIENT_STORAGE") -> tr("Espace de stockage insuffisant sur le robot")
             result.contains("VERSION_DOWNGRADE") -> tr("Cette version est plus ancienne que celle installée")
             result.contains("OLDER_SDK") -> tr("Cette version n'est pas compatible avec ce robot")
@@ -282,7 +282,7 @@ class UpdatedReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val app = ToqueApp.of(c)
         val version = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (_: Exception) { "?" }
-        app.log.write("maj", "Camybrith Cooking mis à jour en version $version")
+        app.log.write("maj", "CookLog mis à jour en version $version")
         try {
             c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {

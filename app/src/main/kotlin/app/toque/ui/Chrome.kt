@@ -58,6 +58,8 @@ abstract class Screen(val a: MainActivity) {
     open fun onHide() {}
     open fun onSnapshot(s: Snapshot) {}
     open fun onEvent(e: MachineEvent) {}
+    /** Le minuteur d'une étape a avancé, changé d'état ou sonné. */
+    open fun onTimer() {}
     open fun onKnob(delta: Int): Boolean = false
     open fun onKnobPress(): Boolean = false
     open fun canLeave(): Boolean = true
@@ -75,7 +77,7 @@ class NavRail(private val a: MainActivity) : LinearLayout(a) {
         // Marque : la cocotte orange et le nom de l'appli, comme le logo de démarrage.
         val logo = Ui.vertical(a, Gravity.CENTER_HORIZONTAL)
         logo.addView(BrandMark(a), LayoutParams(Ui.u(34), Ui.u(30)))
-        val name = try { a.applicationInfo.loadLabel(a.packageManager).toString() } catch (_: Exception) { "Camybrith Cooking" }
+        val name = try { a.applicationInfo.loadLabel(a.packageManager).toString() } catch (_: Exception) { "CookLog" }
         val words = name.trim().split(Regex("\\s+"))
         logo.addView(Ui.text(a, words.first(), 13f, Ui.TEXT, Ui.BRAND_BOLD).apply { gravity = Gravity.CENTER; maxLines = 1 }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 4))
         if (words.size > 1) logo.addView(Ui.text(a, words.drop(1).joinToString(" ").uppercase(), 7.5f, Ui.ACCENT, Ui.BRAND_LIGHT).apply {

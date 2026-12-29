@@ -178,14 +178,17 @@ class RecipeStore(private val dir: File, private val importDir: File? = null, pr
                 reverse = m["reverse"] == true,
                 whisk = m.str("accessory").equals("whisk", true),
                 pulses = (m["pulses"] as? Number)?.toInt() ?: 0,
+                preheat = (m["preheat"] as? Boolean).takeIf { program == Program.STEAM },
             )
         }
         val weigh = (o["weigh"] as? Map<*, *>)?.obj()?.let { w ->
             Weighing(w.str("label").orEmpty(), (w["grams"] as? Number)?.toInt() ?: 0)
         }
+        val timer = (o["timer"] as? Map<*, *>)?.obj()?.let { t -> Timer((t["seconds"] as? Number)?.toInt() ?: 0) }
         return when {
             machine != null -> EditorStep(text.trim(), machine = machine)
             weigh != null -> EditorStep(text.trim(), weigh = weigh)
+            timer != null -> EditorStep(text.trim(), timer = timer)
             else -> EditorStep.fromText(text)
         }
     }
@@ -196,15 +199,18 @@ class RecipeStore(private val dir: File, private val importDir: File? = null, pr
         when (s.kind) {
             StepKind.MACHINE -> {
                 val m = Rules.normalize(s.machine!!)
-                out["machine"] = linkedMapOf(
+                val o = linkedMapOf<String, Any?>(
                     "program" to m.program.key, "seconds" to m.seconds, "speed" to m.speed, "tempC" to m.tempC,
                     "reverse" to m.reverse, "accessory" to if (m.whisk) "whisk" else "blade", "pulses" to m.pulses,
                 )
+                m.preheat?.let { o["preheat"] = it }
+                out["machine"] = o
             }
             StepKind.WEIGH -> {
                 val w = s.weigh!!
                 out["weigh"] = linkedMapOf("label" to w.label.trim(), "grams" to w.grams.coerceAtLeast(0))
             }
+            StepKind.TIMER -> out["timer"] = linkedMapOf("seconds" to s.timer!!.seconds.coerceIn(0, Rules.MAX_TIMER))
             else -> if (text.isEmpty()) return null
         }
         return out

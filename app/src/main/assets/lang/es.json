@@ -59,7 +59,6 @@
   "Autre": "Otro",
   "Autre erreur de la base": "Otro error de la base",
   "Autre source : les recettes déjà présentes dans l'appli d'origine du robot (remplacent celles du site).": "Otra fuente: las recetas que ya están en la app original del robot (sustituyen a las del sitio web).",
-  "Autres programmes": "Más programas",
   "Avec le fouet, vitesse %d maximum": "Con las varillas, velocidad %d como máximo",
   "Avis": "Opiniones",
   "Avis indisponibles (pas de connexion ?)": "Opiniones no disponibles (¿sin conexión?)",
@@ -892,5 +891,7 @@
   "CookLog n'est pas affiché sur le robot.": "CookLog no está en pantalla en el robot.",
   "RecipeLog est en lecture seule pour le moment : rien ne peut y être enregistré.": "RecipeLog está en solo lectura por ahora: no se puede guardar nada.",
   "Recette trop longue pour RecipeLog.": "Receta demasiado larga para RecipeLog.",
-  "RecipeLog est en maintenance pour le moment.": "RecipeLog está en mantenimiento por ahora."
+  "RecipeLog est en maintenance pour le moment.": "RecipeLog está en mantenimiento por ahora.",
+  "Plus": "Más",
+  "3 s maximum": "3 s como máximo"
 }

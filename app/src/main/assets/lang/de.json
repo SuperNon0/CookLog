@@ -58,7 +58,6 @@
   "Autre": "Sonstiges",
   "Autre erreur de la base": "Anderer Fehler der Motorbasis",
   "Autre source : les recettes déjà présentes dans l'appli d'origine du robot (remplacent celles du site).": "Andere Quelle: die Rezepte, die bereits in der Original-App des Geräts sind (sie ersetzen die der Website).",
-  "Autres programmes": "Weitere Programme",
   "Avec le fouet, vitesse %d maximum": "Mit dem Rühraufsatz höchstens Stufe %d",
   "Avis": "Bewertungen",
   "Avis indisponibles (pas de connexion ?)": "Bewertungen nicht verfügbar (keine Verbindung?)",
@@ -892,5 +891,7 @@
   "CookLog n'est pas affiché sur le robot.": "CookLog wird auf dem Gerät nicht angezeigt.",
   "RecipeLog est en lecture seule pour le moment : rien ne peut y être enregistré.": "RecipeLog ist derzeit schreibgeschützt: Dort kann nichts gespeichert werden.",
   "Recette trop longue pour RecipeLog.": "Rezept zu lang für RecipeLog.",
-  "RecipeLog est en maintenance pour le moment.": "RecipeLog wird derzeit gewartet."
+  "RecipeLog est en maintenance pour le moment.": "RecipeLog wird derzeit gewartet.",
+  "Plus": "Mehr",
+  "3 s maximum": "höchstens 3 s"
 }

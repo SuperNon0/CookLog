@@ -331,8 +331,29 @@ class CapturesInterface : Captures() {
         b.open(app.toque.ui.Section.PROGRAMS)
         b.app.machine.preview(ready(weight = 320))
         shot(b, "$theme-12-programmes")
-        push(b, app.toque.ui.screens.SmartProgramsScreen(b))
-        shot(b, "$theme-12b-autres-programmes")
+        val grille = b.current as app.toque.ui.screens.ProgramsScreen
+        org.junit.Assert.assertEquals(13, grille.progs.size)
+        for ((i, nom) in listOf(1 to "vapeur", 6 to "mijoter", 12 to "turbo")) {
+            push(b, app.toque.ui.screens.ProgramScreen(b, grille.progs[i]))
+            shot(b, "$theme-12-$nom")
+            b.back()
+            idle()
+        }
+        // Le bandeau de cuisson ne coupe pas le bouton de la vapeur.
+        push(b, app.toque.ui.screens.ProgramScreen(b, grille.progs[1]))
+        b.app.machine.preview(ready(weight = 842, temp = 70).copy(jobActive = true, jobKind = "STEAM", jobLabel = "Vapeur", jobState = "RUNNING",
+            remainingMs = 900_000, totalMs = 1_200_000, elapsedMs = 300_000, jobSpeed = 1, jobTempLevel = 17, speedLevel = 1))
+        shot(b, "$theme-12-vapeur-en-cours")
+        b.app.machine.preview(ready())
+        // Menu « Plus »
+        b.home()
+        idle()
+        fun plus(v: View): View? = if (v.contentDescription == "Plus" && v.isShown) v
+            else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { plus(g.getChildAt(it)) } }
+        plus(b.window.decorView)!!.performClick()
+        shot(b, "$theme-12-menu-plus")
+        org.junit.Assert.assertTrue(b.overlayShown)
+        b.closeOverlay()
         b.open(app.toque.ui.Section.SCALE)
         b.app.machine.preview(ready(weight = 180))
         idle(1500)
@@ -649,6 +670,8 @@ class CapturesStyle : Captures() {
         shot(a, "$theme-style-6-fin-de-cuisson")
         a.app.machine.preview(ready())
 
+        a.open(app.toque.ui.Section.SETTINGS)
+        idle(400)
         // La bulle est une fenêtre à part : on la dessine à sa place sur la capture.
         val racine = a.window.decorView
         fun aide(v: View): View? = if (v.contentDescription == "Aide" && v.isShown) v

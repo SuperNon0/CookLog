@@ -23,6 +23,8 @@
 * **Nouveau style**, celui des sites de Noë : bleu nuit ou crème, cinq couleurs au choix, nouveau logo
   (la cocotte à moustache), qui se dessine pendant les chargements. Les explications s'ouvrent avec
   un bouton « ? ».
+* **Programmes en images** : tous sur une seule page, chacun avec ses réglages. Le menu de gauche est
+  plus court : Thermomix, Balance et Réglages sont sous « Plus ».
 
 ### 🇬🇧 English
 
@@ -41,6 +43,8 @@
   cooking status there. Nothing starts remotely.
 * **New style**, the one of Noë's sites: night blue or cream, five colours to choose from, and a new
   logo that draws itself while loading. Explanations open with a "?" button.
+* **Programs with pictures**: all on one page, each with its own settings. The side menu is shorter:
+  Thermomix, Scale and Settings are under "More".
 
 ## 1.6.0
 

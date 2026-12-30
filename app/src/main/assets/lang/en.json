@@ -59,7 +59,6 @@
   "Autre": "Other",
   "Autre erreur de la base": "Other motor base error",
   "Autre source : les recettes déjà présentes dans l'appli d'origine du robot (remplacent celles du site).": "Other source: the recipes already in the robot's stock app (they replace the website's).",
-  "Autres programmes": "More programs",
   "Avec le fouet, vitesse %d maximum": "With the whisk, speed %d maximum",
   "Avis": "Reviews",
   "Avis indisponibles (pas de connexion ?)": "Reviews unavailable (no connection?)",
@@ -912,5 +911,7 @@
   "CookLog n'est pas affiché sur le robot.": "CookLog is not on screen on the robot.",
   "RecipeLog est en lecture seule pour le moment : rien ne peut y être enregistré.": "RecipeLog is read-only for now: nothing can be saved there.",
   "Recette trop longue pour RecipeLog.": "Recipe too long for RecipeLog.",
-  "RecipeLog est en maintenance pour le moment.": "RecipeLog is under maintenance for now."
+  "RecipeLog est en maintenance pour le moment.": "RecipeLog is under maintenance for now.",
+  "Plus": "More",
+  "3 s maximum": "3 s maximum"
 }

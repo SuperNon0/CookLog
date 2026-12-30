@@ -37,6 +37,9 @@ enum class Section(val icon: Icon.Kind, private val fr: String, private val menu
     SCALE(Icon.Kind.SCALE, trKey("Balance")),
     SETTINGS(Icon.Kind.SLIDERS, trKey("Réglages"));
 
+    /** Rangée sous « Plus » : la barre ne montre que ce qui sert tous les jours. */
+    val dansPlus: Boolean get() = this == THERMOMIX || this == SCALE || this == SETTINGS
+
     val label: String get() = menuKey?.let { I18n.current.texts[it] } ?: tr(fr)
 }
 
@@ -71,6 +74,7 @@ abstract class Screen(val a: MainActivity) {
 /** Barre de navigation, à gauche de tous les écrans. */
 class NavRail(private val a: MainActivity) : LinearLayout(a) {
     private val items = HashMap<Section, LinearLayout>()
+    private val plus: LinearLayout
 
     init {
         orientation = VERTICAL
@@ -90,34 +94,59 @@ class NavRail(private val a: MainActivity) : LinearLayout(a) {
         }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 1))
         addView(logo, Ui.lp(Ui.WRAP, Ui.WRAP, b = 12))
         for (s in Section.values()) {
-            if (s == Section.SETTINGS) addView(View(a), LayoutParams(1, 0, 1f))
-            val item = item(s)
+            if (s.dansPlus) continue
+            val item = item(s.icon, s.label) { a.open(s) }
             items[s] = item
-            // Huit entrées dans 600 unités de haut : 56 + 3 chacune.
-            addView(item, LayoutParams(Ui.u(74), Ui.u(56)).apply { topMargin = Ui.u(3) })
+            addView(item, LayoutParams(Ui.u(74), Ui.u(60)).apply { topMargin = Ui.u(8) })
         }
+        addView(View(a), LayoutParams(1, 0, 1f))
+        plus = item(Icon.Kind.MORE, tr("Plus")) { ouvrirPlus() }
+        addView(plus, LayoutParams(Ui.u(74), Ui.u(60)))
     }
 
-    private fun item(s: Section): LinearLayout {
+    /** Le reste de l'appli, en grandes cases. */
+    private fun ouvrirPlus() {
+        val card = Ui.vertical(a)
+        card.background = Ui.feuille()
+        card.setPadding(Ui.u(24), Ui.u(20), Ui.u(24), Ui.u(24))
+        card.addView(Ui.title(a, tr("Plus"), 25f))
+        val row = Ui.horizontal(a)
+        for (s in Section.values().filter { it.dansPlus }) {
+            val v = Ui.vertical(a, Gravity.CENTER)
+            v.background = Ui.pressable(Ui.round(Ui.SURFACE2, Ui.R_CARTE), Ui.R_CARTE)
+            v.addView(Ui.badge(a, s.icon, Ui.ACCENT, Ui.ACCENT_SOFT, 56), LayoutParams(Ui.u(56), Ui.u(56)))
+            v.addView(Ui.text(a, s.label, 17f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER; maxLines = 1 }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 12))
+            v.isClickable = true
+            v.contentDescription = s.label
+            v.tap { a.closeOverlay(); a.open(s) }
+            row.addView(v, LayoutParams(0, Ui.u(140), 1f).apply { if (row.childCount > 0) leftMargin = Ui.u(12) })
+        }
+        card.addView(row, Ui.lp(t = 16))
+        a.showOverlay(card, width = 520)
+    }
+
+    private fun item(icon: Icon.Kind, label: String, onTap: () -> Unit): LinearLayout {
         val v = Ui.vertical(a, Gravity.CENTER)
-        v.addView(Icon(a, s.icon, Ui.TEXT2), LayoutParams(Ui.u(24), Ui.u(24)))
-        v.addView(Ui.text(a, s.label, 12f, Ui.TEXT2, Ui.REGULAR).apply { gravity = Gravity.CENTER; maxLines = 1 }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 5))
+        v.addView(Icon(a, icon, Ui.TEXT2), LayoutParams(Ui.u(24), Ui.u(24)))
+        v.addView(Ui.text(a, label, 12f, Ui.TEXT2, Ui.REGULAR).apply { gravity = Gravity.CENTER; maxLines = 1 }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 5))
         v.isClickable = true
-        v.contentDescription = s.label
-        v.tap { a.open(s) }
+        v.contentDescription = label
+        v.tap { onTap() }
         return v
     }
 
     fun select(sel: Section?) {
-        for ((s, v) in items) {
-            val on = s == sel
-            val col = if (on) Ui.ACCENT else Ui.TEXT2
-            v.background = if (on) Ui.round(Ui.ACCENT_SOFT, Ui.R_BOUTON) else Ui.pressable(Ui.round(0, Ui.R_BOUTON), Ui.R_BOUTON)
-            (v.getChildAt(0) as Icon).color = col
-            (v.getChildAt(1) as TextView).apply {
-                setTextColor(col)
-                typeface = if (on) Ui.MEDIUM else Ui.REGULAR
-            }
+        for ((s, v) in items) marquer(v, s == sel)
+        marquer(plus, sel?.dansPlus == true)
+    }
+
+    private fun marquer(v: LinearLayout, on: Boolean) {
+        val col = if (on) Ui.ACCENT else Ui.TEXT2
+        v.background = if (on) Ui.round(Ui.ACCENT_SOFT, Ui.R_BOUTON) else Ui.pressable(Ui.round(0, Ui.R_BOUTON), Ui.R_BOUTON)
+        (v.getChildAt(0) as Icon).color = col
+        (v.getChildAt(1) as TextView).apply {
+            setTextColor(col)
+            typeface = if (on) Ui.MEDIUM else Ui.REGULAR
         }
     }
 }

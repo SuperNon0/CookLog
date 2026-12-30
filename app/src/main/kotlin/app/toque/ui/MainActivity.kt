@@ -708,7 +708,14 @@ class MainActivity : Activity() {
             }
             EventType.FAULT -> { sound(Sounds.Kind.ALERT); toast(e.message, Ui.DANGER) }
             EventType.LID_OPENED -> if (snapshot.busy || snapshot.state != null) toast(tr("Couvercle ouvert : pause"), Ui.WARN, refus = true)
-            EventType.JOB_PAUSED -> if (e.message != PauseReason.USER.label) { sound(Sounds.Kind.PAUSE); toast(e.message, Ui.WARN) }
+            EventType.JOB_PAUSED -> if (e.message == PauseReason.PREHEAT.label) {
+                sound(Sounds.Kind.ALERT)
+                infoDialog(
+                    tr("Température pas atteinte"),
+                    tr("Après une heure de chauffe, l'eau n'est toujours pas à la température demandée. Le minuteur n'est pas parti et la chauffe est arrêtée.\n\nVérifiez l'eau et le bol, puis reprenez pour chauffer encore, ou arrêtez. Sans réponse, le programme s'annule au bout de 10 min."),
+                    icon = Icon.Kind.THERMO,
+                )
+            } else if (e.message != PauseReason.USER.label) { sound(Sounds.Kind.PAUSE); toast(e.message, Ui.WARN) }
             EventType.TURBO_END -> toast(e.message, Ui.TEXT2)
             else -> Unit
         }

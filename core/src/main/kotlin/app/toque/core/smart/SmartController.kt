@@ -125,6 +125,10 @@ class SmartConfig(
     val maxTickGapMs: Long = 500,
     /** Refuser de démarrer, et mettre en pause, quand la base signale l'absence du bol. */
     val requireBowl: Boolean = true,
+    /** Contenu chaud (≥ 60 °C) : la lame monte d'une vitesse à la fois, pour limiter les projections. */
+    val hotRamp: Boolean = true,
+    /** Temps passé à chaque vitesse pendant cette montée (vitesse 10 en un peu plus de 2 s). */
+    val hotRampStepMs: Long = 250,
     /** Réponses à des séquences inconnues tolérées dans la fenêtre ci-dessous. */
     val foreignLimit: Int = 3,
     val foreignWindowMs: Long = 3_000,
@@ -133,6 +137,9 @@ class SmartConfig(
 /** Sous-vide : compte à rebours envoyé pendant le préchauffage (appli d'origine : 1 h) et durée maximale. */
 private const val PREHEAT_COUNTDOWN_S = 3600
 private const val PREHEAT_MAX_MS = 3_600_000L
+
+/** Vitesse affichée à partir de laquelle un contenu chaud peut éclabousser (même seuil que [SafetyPolicy.HOT_BLEND]). */
+private const val FAST_SPEED = 4
 
 /** Cœur de pilotage du Smart. Un seul fil d'exécution doit l'appeler, [tick] toutes les 200 ms. */
 class SmartController(private val clock: Clock, var config: SmartConfig = SmartConfig()) : MachineCore {
@@ -187,6 +194,10 @@ class SmartController(private val clock: Clock, var config: SmartConfig = SmartC
     private var tarePending = false
     private var wire = Setting.STOP
     private var wireSeconds = 0
+    /** Vitesse affichée envoyée par la montée progressive, et heure prévue de son dernier palier. */
+    private var rampSpeed = 0
+    private var rampAtMs = 0L
+    private var ramping = false
     private var lastLidOpen = false
     private var lastBowlAbsent = false
 
@@ -411,7 +422,9 @@ class SmartController(private val clock: Clock, var config: SmartConfig = SmartC
             val p = j.program!!
             val m = j.motion ?: p.motion(j.totalElapsed)
             val t = j.spec.exactTemperatureC
-            val speed = SmartWire.speedLevel(m.speed)
+            val direction = if (m.reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE
+            val shown = rampedSpeed(m.speed, direction, now)
+            val speed = SmartWire.speedLevel(shown)
             val level = p.wireLevel(t)
             val seconds = j.runSeconds
             frame = Mcs.encode(
@@ -422,7 +435,7 @@ class SmartController(private val clock: Clock, var config: SmartConfig = SmartC
                 seq,
             )
             remember(seq, Expected(Mcs.OP_CONFIG, speed, p.function, level, seconds, m.reverse && m.speed > 0).also { it.hex = Mcs.hex(frame) })
-            wire = Setting(Operation.STANDARD, m.speed, level, if (m.reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE)
+            wire = Setting(Operation.STANDARD, shown, level, direction)
             wireSeconds = seconds
         } else if (tarePending && target.isRest) {
             tarePending = false
@@ -432,7 +445,13 @@ class SmartController(private val clock: Clock, var config: SmartConfig = SmartC
             wireSeconds = 0
         } else {
             val rest = target.isRest
-            val speed = if (rest) 0 else SmartWire.speedLevel(SmartWire.speed(target))
+            // Pétrir, rissoler et la vapeur gardent la vitesse fixe de l'appli d'origine.
+            val shown = when {
+                rest -> 0
+                target.operation == Operation.STANDARD -> rampedSpeed(target.speed, target.direction, now)
+                else -> SmartWire.speed(target)
+            }
+            val speed = SmartWire.speedLevel(shown)
             val level = if (rest) 0 else SmartWire.temperatureLevel(target.temperatureLevel)
             val function = if (rest) Mcs.FN_STOP else SmartWire.function(target.operation)
             val seconds = if (rest) 0 else job?.runSeconds ?: 0
@@ -447,12 +466,38 @@ class SmartController(private val clock: Clock, var config: SmartConfig = SmartC
             )
             val reverse = !rest && SmartWire.reverse(target.direction)
             remember(seq, Expected(Mcs.OP_CONFIG, speed, function, level, seconds, reverse).also { it.hex = Mcs.hex(frame) })
-            wire = if (rest) Setting.STOP else target
+            wire = if (rest) Setting.STOP else if (target.operation == Operation.STANDARD) target.copy(speed = shown) else target
             wireSeconds = seconds
         }
         txFrames++
         lastTxHex = Mcs.hex(frame)
         return frame
+    }
+
+    /**
+     * Vitesse affichée à envoyer maintenant. À partir de 60 °C, une vitesse de mixage ([FAST_SPEED] ou
+     * plus) n'est jamais demandée d'un coup : on part de la vitesse en cours (0 après un arrêt ou un
+     * changement de sens) et on monte d'un cran à la fois. Baisser la vitesse reste immédiat.
+     */
+    private fun rampedSpeed(target: Int, direction: Direction, now: Long): Int {
+        val current = if (wire.speed > 0 && wire.direction == direction) wire.speed else 0
+        val hot = (latest?.actualTemperature ?: 0) >= Limits.HOT_C
+        // Une montée commencée va au bout, même si une mesure repasse sous 60 °C.
+        val ramp = config.hotRamp && target >= FAST_SPEED && target > current && (hot || (ramping && current > 0))
+        if (!ramp) {
+            ramping = false
+            return target
+        }
+        if (!ramping || current == 0) {
+            ramping = true
+            rampSpeed = current + 1
+            rampAtMs = now
+        } else if (now - rampAtMs >= config.hotRampStepMs) {
+            rampSpeed = current + 1
+            // Le retard du palier est rattrapé au suivant, mais jamais deux crans dans la même trame.
+            rampAtMs = maxOf(rampAtMs + config.hotRampStepMs, now - config.hotRampStepMs)
+        }
+        return minOf(rampSpeed, target)
     }
 
     private fun remember(seq: Int, e: Expected) {
@@ -781,7 +826,8 @@ class SmartController(private val clock: Clock, var config: SmartConfig = SmartC
             JobState.PAUSED -> {
                 if (now - j.pausedAt > config.pauseMaxMs) {
                     j.state = JobState.ABORTED
-                    j.endReason = tr("Pause trop longue : programme annulé")
+                    j.endReason = if (j.pauseReason == PauseReason.PREHEAT) tr("Température pas atteinte : programme annulé")
+                    else tr("Pause trop longue : programme annulé")
                     emit(EventType.JOB_ABORTED, j.endReason)
                 }
             }
@@ -832,11 +878,17 @@ class SmartController(private val clock: Clock, var config: SmartConfig = SmartC
             val target = TemperatureTable.SMART.celsius(TemperatureTable.SMART.levelAtMost(j.spec.exactTemperatureC))
             val actual = latest?.actualTemperature ?: 0
             val reached = latest?.temperatureHighBit == true || (actual >= 37 && actual >= target)
-            if (reached || j.preheatElapsed >= PREHEAT_MAX_MS) {
+            if (reached) {
                 j.preheating = false
                 diag("préchauffage terminé à $actual °C")
                 startRun(j, now)
                 emit(EventType.PREHEAT_DONE, j.spec.label)
+            } else if (j.preheatElapsed >= PREHEAT_MAX_MS) {
+                // Jamais de minuteur sur une eau trop froide : on s'arrête et on demande. Reprendre
+                // relance le préchauffage pour une heure au plus.
+                diag("préchauffage arrêté : $actual °C au lieu de $target °C")
+                j.preheatElapsed = 0
+                pauseJob(j, PauseReason.PREHEAT, now, null)
             }
             return
         }

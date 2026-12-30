@@ -4,6 +4,7 @@ import app.toque.core.machine.Clock
 import app.toque.core.machine.ControllerConfig
 import app.toque.core.machine.EventType
 import app.toque.core.machine.JobState
+import app.toque.core.machine.PauseReason
 import app.toque.core.machine.MachineController
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.protocol.Mcs
@@ -92,6 +93,50 @@ class SmartProgramTest {
         assertEquals(JobState.FINISHED.name, b.snap.jobState)
         assertEquals("", b.snap.faultCode)
         assertTrue("température ${b.board.modelTemperature}", b.board.modelTemperature in 48.0..51.0)
+    }
+
+    /** Une heure de chauffe sans jamais atteindre la température (l'eau est ramenée à froid chaque seconde). */
+    private fun coldHour(b: SmartBench) = repeat(3_610) { b.board.reset(); b.step(1_000) }
+
+    @Test fun sousVideNeverCountsOnColdWater() {
+        val b = SmartBench().ready()
+        assertTrue(b.c.startJob(SmartProgram.SOUS_VIDE.job(60 * 60_000L, 60)).ok)
+        coldHour(b)
+        assertEquals(JobState.PAUSED.name, b.snap.jobState)
+        assertEquals(PauseReason.PREHEAT.name, b.snap.pauseReason)
+        assertEquals(0L, b.c.elapsedMs)
+        assertTrue(b.events.none { it.type == EventType.PREHEAT_DONE })
+        assertEquals(PauseReason.PREHEAT.label, b.events.last().message)
+        assertEquals("chauffe et moteur arrêtés", Mcs.FN_STOP, b.last().function)
+        assertEquals("", b.snap.faultCode)
+        // Reprendre relance le préchauffage ; le minuteur part quand l'eau est chaude.
+        assertTrue(b.c.resume(false).ok)
+        b.step(60_000)
+        assertTrue(b.snap.preheating)
+        assertEquals(0L, b.c.elapsedMs)
+        b.step(180_000)
+        assertFalse(b.snap.preheating)
+        assertTrue(b.c.elapsedMs > 0)
+    }
+
+    @Test fun sousVideLeftColdIsCancelledWithItsReason() {
+        val b = SmartBench().ready()
+        assertTrue(b.c.startJob(SmartProgram.SOUS_VIDE.job(60 * 60_000L, 60)).ok)
+        coldHour(b)
+        b.step(11 * 60_000L)
+        assertEquals(JobState.ABORTED.name, b.snap.jobState)
+        assertTrue(b.snap.endReason, b.snap.endReason.startsWith("Température pas atteinte"))
+    }
+
+    @Test fun hotPureeSpeedsUpGradually() {
+        val b = SmartBench()
+        b.board.startTemperature = 82.0
+        b.board.reset()
+        b.ready()
+        assertTrue(b.c.startJob(SmartProgram.PUREE.job(30_000).copy(hotBlendConfirmed = true)).ok)
+        b.step(3_000)
+        assertEquals(listOf(2, 4, 6, 8, 10, 12, 14, 16), b.tx.filter { it.function == Mcs.FN_PUREE }.map { it.speedLevel }.distinct())
+        assertEquals("", b.snap.faultCode)
     }
 
     @Test fun sousVideSkipsPreheatWhenBowlIsAlreadyAtTargetTemperature() {

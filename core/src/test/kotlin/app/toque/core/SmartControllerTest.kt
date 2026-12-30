@@ -545,6 +545,73 @@ class SmartControllerTest {
         assertTrue(b.c.startJob(Programs.manual(6, 0, cw, 10_000, hotBlendConfirmed = true)).ok)
     }
 
+    private fun hotBench(celsius: Double = 82.0, config: SmartConfig = SmartConfig()): SmartBench {
+        val b = SmartBench(config)
+        b.board.startTemperature = celsius
+        b.board.reset()
+        return b.ready()
+    }
+
+    /** Niveaux moteur envoyés en marche, sans les répétitions. */
+    private fun levels(b: SmartBench): List<Int> {
+        val out = ArrayList<Int>()
+        for (t in b.tx) if (t.running && out.lastOrNull() != t.speedLevel) out += t.speedLevel
+        return out
+    }
+
+    @Test fun hotContentReachesFullSpeedOneStepAtATime() {
+        val b = hotBench()
+        assertTrue(b.c.startJob(Programs.manual(10, 0, cw, 10_000, hotBlendConfirmed = true)).ok)
+        b.step(4_000)
+        assertEquals((1..10).map { it * 2 }, levels(b))
+        val first = b.tx.first { it.running }.atMs
+        assertTrue(b.tx.first { it.speedLevel == 20 }.atMs - first in 2_000..3_000)
+        // La base suit chaque palier : pas d'alerte, et le programme finit normalement.
+        b.step(10_000)
+        assertEquals(JobState.FINISHED.name, b.snap.jobState)
+        assertEquals("", b.snap.faultCode)
+    }
+
+    @Test fun coldContentOrDisabledRampGoesStraightToSpeed() {
+        val cold = SmartBench().ready()
+        assertTrue(cold.c.startJob(Programs.manual(10, 0, cw, 10_000)).ok)
+        cold.step(2_000)
+        assertEquals(listOf(20), levels(cold))
+        val off = hotBench(config = SmartConfig(hotRamp = false))
+        assertTrue(off.c.startJob(Programs.manual(10, 0, cw, 10_000, hotBlendConfirmed = true)).ok)
+        off.step(2_000)
+        assertEquals(listOf(20), levels(off))
+    }
+
+    @Test fun hotRampRestartsAfterAPauseAndFollowsAdjustments() {
+        val b = hotBench()
+        assertTrue(b.c.startJob(Programs.manual(3, 0, cw, 60_000)).ok)
+        b.step(2_000)
+        assertEquals("vitesse lente : directe", listOf(6), levels(b))
+        assertTrue(b.c.adjust(6, null, null, null, hotBlendConfirmed = true).ok)
+        b.step(3_000)
+        assertEquals("on part de la vitesse en cours", listOf(6, 8, 10, 12), levels(b))
+        b.board.lidOpen = true
+        b.step(600)
+        b.board.lidOpen = false
+        b.step(600)
+        b.tx.clear()
+        assertTrue(b.c.resume(true).ok)
+        b.step(3_000)
+        assertEquals("après une pause, on repart de 1", listOf(2, 4, 6, 8, 10, 12), levels(b))
+        assertTrue(b.c.adjust(2, null, null, null, hotBlendConfirmed = true).ok)
+        b.step(400)
+        assertEquals("baisser reste immédiat", 4, b.last().speedLevel)
+    }
+
+    @Test fun hotRampSettingReachesTheSmart() {
+        for (m in listOf(RobotModel.SMART, RobotModel.SMART_R818)) for (on in listOf(true, false)) {
+            val c = m.controller(FakeClock(), ControllerConfig(hotRamp = on)) as SmartController
+            assertEquals(on, c.config.hotRamp)
+            assertTrue("le bol reste toujours exigé", c.config.requireBowl)
+        }
+    }
+
     @Test fun heatingReportsTableStepsLikeTheRobot() {
         val b = SmartBench().ready()
         assertTrue(b.c.startJob(Programs.manual(1, connectLevel(70), cw, 5 * 60_000L)).ok)

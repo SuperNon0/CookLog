@@ -31,7 +31,9 @@ enum class JobState { STARTING, RUNNING, STOPPING, PAUSED, FINISHED, ABORTED }
 enum class PauseReason(private val fr: String) {
     USER(trKey("En pause")),
     LID(trKey("Couvercle ouvert")),
-    SAFETY(trKey("Interrompu par sécurité"));
+    SAFETY(trKey("Interrompu par sécurité")),
+    /** Sous-vide : la température demandée n'est pas atteinte à la fin du préchauffage. */
+    PREHEAT(trKey("Température pas atteinte"));
 
     val label: String get() = tr(fr)
 }

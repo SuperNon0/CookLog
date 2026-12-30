@@ -4,6 +4,7 @@ import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
 import app.toque.core.protocol.Mcs
 import app.toque.core.recipes.McOnline
+import app.toque.core.smart.SmartConfig
 import app.toque.core.smart.SmartController
 
 /**
@@ -47,8 +48,8 @@ enum class RobotModel(
 
     fun controller(clock: Clock, config: ControllerConfig): MachineCore = when (this) {
         CONNECT -> MachineController(clock, config)
-        SMART -> SmartController(clock)
-        SMART_R818 -> SmartController(clock, app.toque.core.smart.SmartConfig(staleIdleMs = 4_000L, sendConstantTemperature = true))
+        SMART -> SmartController(clock, SmartConfig(hotRamp = config.hotRamp))
+        SMART_R818 -> SmartController(clock, SmartConfig(staleIdleMs = 4_000L, sendConstantTemperature = true, hotRamp = config.hotRamp))
     }
 
     companion object {

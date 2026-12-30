@@ -702,7 +702,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
                     else -> tr("En cours… reste %s", Ui.clock(s.remainingMs))
                 }
                 JobState.STOPPING -> tr("Arrêt du moteur…")
-                JobState.PAUSED -> tr("En pause")
+                JobState.PAUSED -> if (s.pauseReason == "PREHEAT") tr("Température pas atteinte") else tr("En pause")
                 JobState.FINISHED -> tr("Terminé")
                 JobState.ABORTED -> s.endReason
                 null -> ""

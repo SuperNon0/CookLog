@@ -391,6 +391,7 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
             JobState.PAUSED -> when (s.pauseReason) {
                 "LID" -> tr("Pause : couvercle ouvert")
                 "SAFETY" -> tr("Interrompu par sécurité")
+                "PREHEAT" -> tr("Température pas atteinte")
                 else -> tr("En pause")
             }
             JobState.FINISHED -> tr("Terminé")

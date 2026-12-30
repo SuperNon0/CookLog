@@ -27,6 +27,10 @@
   tous. Les dessins suivent la couleur choisie.
 * **Écrans plus légers** : une seule entrée Recettes (Lidl, RecipeLog ou Thermomix en haut de la page),
   température du bol affichée seulement s'il est chaud, étapes sans robot en grand.
+* **Contenu chaud** : la lame monte vraiment d'une vitesse à la fois à partir de 60 °C. Sur le Smart, le
+  réglage existait mais n'avait aucun effet.
+* **Sous-vide** : si l'eau n'est pas à température après une heure, le minuteur ne part plus. Le robot
+  s'arrête, prévient et demande s'il faut reprendre.
 
 ### 🇬🇧 English
 
@@ -49,6 +53,10 @@
   follow the chosen colour.
 * **Lighter screens**: a single Recipes entry (Lidl, RecipeLog or Thermomix at the top of the page), bowl
   temperature shown only when it is hot, larger text for steps without the robot.
+* **Hot content**: from 60 °C the blade now really speeds up one step at a time. On the Smart, the
+  setting existed but had no effect.
+* **Sous-vide**: if the water is not at temperature after an hour, the timer no longer starts. The robot
+  stops, warns you and asks whether to resume.
 
 ## 1.6.0
 

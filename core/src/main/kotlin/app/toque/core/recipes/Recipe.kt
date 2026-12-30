@@ -231,15 +231,7 @@ object RecipeCodec {
         },
         "steps" to r.steps.map { s ->
             val m = linkedMapOf<String, Any?>("text" to s.text)
-            s.machine?.let { mc ->
-                val o = linkedMapOf<String, Any?>(
-                    "program" to mc.program.key, "seconds" to mc.seconds, "speed" to mc.speed,
-                    "tempC" to mc.tempC, "reverse" to mc.reverse,
-                    "accessory" to mc.accessory.name.lowercase(), "pulses" to mc.pulses,
-                )
-                mc.preheat?.let { o["preheat"] = it }
-                m["machine"] = o
-            }
+            s.machine?.let { m["machine"] = machineMap(it) }
             s.weigh?.let { w -> m["weigh"] = linkedMapOf("label" to w.label, "grams" to w.grams) }
             s.timer?.let { t -> m["timer"] = linkedMapOf("seconds" to t.seconds) }
             if (s.needsReview) m["needsReview"] = true
@@ -309,6 +301,16 @@ object RecipeCodec {
     /** Minuteur d'une étape (`{seconds}`, 1 s à 24 h), null hors limites. */
     fun parseTimer(m: Map<String, Any?>): StepTimer? =
         m.int("seconds")?.takeIf { it in StepTimer.MIN_S..StepTimer.MAX_S }?.let { StepTimer(it) }
+
+    fun machineMap(mc: StepMachine): Map<String, Any?> {
+        val o = linkedMapOf<String, Any?>(
+            "program" to mc.program.key, "seconds" to mc.seconds, "speed" to mc.speed,
+            "tempC" to mc.tempC, "reverse" to mc.reverse,
+            "accessory" to mc.accessory.name.lowercase(), "pulses" to mc.pulses,
+        )
+        mc.preheat?.let { o["preheat"] = it }
+        return o
+    }
 
     /** Réglage d'une étape (`{program, seconds, speed, tempC, reverse, accessory, pulses, preheat}`), null si programme inconnu. */
     fun parseMachine(m: Map<String, Any?>): StepMachine? {

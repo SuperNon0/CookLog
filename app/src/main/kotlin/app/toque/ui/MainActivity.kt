@@ -20,6 +20,10 @@ import app.toque.core.machine.RootShell
 import app.toque.core.ring.KnobDebounce
 import app.toque.recipes.FileImport
 import app.toque.ToqueApp
+import app.toque.core.cooking.JobOrigin
+import app.toque.core.cooking.JobTracker
+import app.toque.core.cooking.ReadyPlan
+import app.toque.core.cooking.targetC
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.EndCue
@@ -33,8 +37,10 @@ import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.machine.Verdict
 import app.toque.core.recipes.KitchenTimer
+import app.toque.core.recipes.KitchenTimers
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.Scaling
+import app.toque.core.recipes.StepTimer
 import app.toque.core.ring.RingColour
 import app.toque.recipes.LidlSync
 import app.toque.recipes.SyncService
@@ -43,6 +49,7 @@ import app.toque.ui.screens.CookScreen
 import app.toque.ui.screens.HomeScreen
 import app.toque.ui.screens.ManualScreen
 import app.toque.ui.screens.ProgramsScreen
+import app.toque.ui.screens.RecipeScreen
 import app.toque.ui.screens.RecipesScreen
 import app.toque.ui.screens.ScaleScreen
 import app.toque.ui.screens.SettingsScreen
@@ -66,7 +73,7 @@ class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
 
     // ------------------------------------------------------------------ veille de l'écran
-    private lateinit var sleepView: View
+    private lateinit var sleepView: SleepView
     private var lastActivityMs = System.currentTimeMillis()
     private var sleeping = false
     /** Le geste qui réveille l'écran ne doit pas aussi appuyer sur un bouton. */
@@ -83,83 +90,217 @@ class MainActivity : Activity() {
         override fun run() {
             val min = prefs.screenSleepMin
             val s = snapshot
-            val keepAwake = app.timer.state == KitchenTimer.State.RINGING || s.busy || s.faultCode.isNotEmpty() || s.turboActive
+            val keepAwake = timers.ringing != null || planDue || s.busy || s.faultCode.isNotEmpty() || s.turboActive
             if (keepAwake) lastActivityMs = System.currentTimeMillis()
+            if (sleeping) sleepView.refresh(app.cuisine)
             if (!sleeping && min > 0 && System.currentTimeMillis() - lastActivityMs >= min * 60_000L) sleepScreen()
             main.postDelayed(this, 10_000)
         }
     }
 
-    // ------------------------------------------------------------------ minuteur des étapes sans le robot
-    private var timerCard: View? = null
-    private var timerBadge: View? = null
+    // ------------------------------------------------------------------ minuteurs, et heure de commencer
+    val timers get() = app.cuisine.timers
+    private var ringCard: View? = null
+    private var ringBadge: View? = null
+    /** Ce que montre le bandeau : un minuteur ou l'horaire prévu. */
+    private var ringing: Any? = null
     private var lastRingMs = 0L
+    private var planSince = 0L
     private var lastTimerText = ""
+    private val planDue: Boolean get() = planSince > 0L
 
     /** Compte aussi écran éteint ou appli en arrière-plan : la sonnerie part à l'heure. */
     private val timerTick = object : Runnable {
         override fun run() {
             main.postDelayed(this, 250)
-            val t = app.timer
-            if (t.tick()) {
-                app.log.write("minuteur", "terminé : ${t.label}")
+            val rang = timers.tick()
+            if (rang.isNotEmpty()) {
+                app.log.write("minuteur", "terminé : ${rang.joinToString { it.label }}")
                 wakeScreen("minuteur")
                 lastRingMs = 0L
+                app.cuisine.timersRang(rang.map { it.label })
             }
-            if (t.state == KitchenTimer.State.RINGING) {
-                if (timerCard == null) showTimerCard(t.label)
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (t.audible && (lastRingMs == 0L || now - lastRingMs >= RING_EVERY_MS)) {
-                    lastRingMs = now
-                    sound(Sounds.Kind.END)
-                    timerBadge?.let { b -> b.post { Anim.sonner(b) } }
-                }
-            }
-            val text = "${t.state} ${t.step} ${(t.remainingMs + 999) / 1000}"
-            if (text != lastTimerText) timerChanged()
+            checkPlan()
+            ring()
+            app.cuisine.keepTimers()
+            if (timerText() != lastTimerText) timerChanged()
         }
     }
 
-    /** Affiche tout de suite le nouvel état du minuteur. */
+    private fun timerText() = timers.list.joinToString("|") { "${it.state} ${it.label} ${(it.remainingMs + 999) / 1000}" }
+
+    private fun ring() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val t = timers.ringing
+        val what: Any? = t ?: if (planDue) app.cuisine.plan else null
+        if (what !== ringing) {
+            hideRingCard()
+            ringing = what
+            if (t != null) showTimerCard(t) else if (what != null) showPlanCard(app.cuisine.plan!!)
+        }
+        val audible = if (t != null) timers.list.any { it.audible } else planDue && now - planSince < PLAN_RING_MS
+        if (audible && (lastRingMs == 0L || now - lastRingMs >= RING_EVERY_MS)) {
+            lastRingMs = now
+            sound(Sounds.Kind.END)
+            ringBadge?.let { b -> b.post { Anim.sonner(b) } }
+        }
+    }
+
+    /** « Prêt à telle heure » : prévient quand il faut commencer. Le robot, lui, ne fait rien. */
+    private fun checkPlan() {
+        val p = app.cuisine.plan
+        val now = System.currentTimeMillis()
+        when {
+            p == null -> planSince = 0L
+            p.over(now) -> { planSince = 0L; app.cuisine.plan(null); timerChanged() }
+            p.told && planDue && now >= p.readyAt -> planSince = 0L
+            p.due(now) -> {
+                app.cuisine.plan(p.copy(told = true))
+                planSince = android.os.SystemClock.elapsedRealtime()
+                lastRingMs = 0L
+                wakeScreen("heure de commencer")
+                timerChanged()
+            }
+        }
+    }
+
+    /** Affiche tout de suite le nouvel état des minuteurs. */
     fun timerChanged() {
-        val t = app.timer
-        lastTimerText = "${t.state} ${t.step} ${(t.remainingMs + 999) / 1000}"
-        if (t.state != KitchenTimer.State.RINGING) hideTimerCard()
+        lastTimerText = timerText()
+        ring()
+        topBar.status.kitchen()
+        Feuilles.timersMoved(this)
         current?.onTimer()
     }
 
     /** Arrête la sonnerie, ou annule le compte à rebours. */
-    fun stopTimer() {
-        app.timer.stop()
+    fun stopTimer(t: KitchenTimer) {
+        timers.remove(t)
         timerChanged()
     }
 
-    private fun hideTimerCard() {
-        timerCard?.let { root.removeView(it) }
-        timerCard = null
-        timerBadge = null
+    /** Lance un minuteur, ou dit pourquoi ce n'est pas possible. */
+    fun startTimer(label: String, timer: StepTimer, recipeId: String = "", step: Int = -1): Boolean {
+        if (timers.start(label, timer, recipeId, step) == null) {
+            toast(tr("Déjà %d minuteurs : arrêtez-en un d'abord", KitchenTimers.MAX), Ui.WARN, refus = true)
+            return false
+        }
+        timerChanged()
+        return true
     }
 
-    /** Bandeau « C'est l'heure », au-dessus de l'écran sans cacher une pesée ni l'arrêt du robot. */
-    private fun showTimerCard(label: String) {
+    private fun hideRingCard() {
+        ringCard?.let { root.removeView(it) }
+        ringCard = null
+        ringBadge = null
+    }
+
+    private fun showTimerCard(t: KitchenTimer) {
+        val late = if (t.lateMs >= 60_000) " · " + tr("terminé il y a %s, robot éteint", Ui.minutes((t.lateMs / 60_000).toInt())) else ""
+        ringCard(tr("Minuteur terminé"), t.label + late, Icon.Kind.TIMER,
+            Ui.button(this, "+2 min", Ui.Style.SECONDARY, height = 52, textSize = 17f) { t.add(120_000); timerChanged() },
+            Ui.button(this, tr("Arrêter la sonnerie"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 17f) { stopTimer(t) })
+    }
+
+    private fun showPlanCard(p: ReadyPlan) {
+        ringCard(tr("C'est l'heure de commencer"), tr("%s, pour %s", p.title, clock(p.readyAt)), Icon.Kind.CLOCK,
+            Ui.button(this, tr("Plus tard"), Ui.Style.SECONDARY, height = 52, textSize = 17f) { silencePlan() },
+            Ui.button(this, tr("Ouvrir la recette"), Ui.Style.PRIMARY, Icon.Kind.BOOK, height = 52, textSize = 17f) { openPlan() })
+    }
+
+    /** Fait taire le rappel ; l'horaire reste affiché en haut de l'écran. */
+    private fun silencePlan() {
+        planSince = 0L
+        timerChanged()
+    }
+
+    fun openPlan() {
+        val p = app.cuisine.plan ?: return
+        planSince = 0L
+        val r = app.recipes.get(p.recipeId)
+        if (r == null) {
+            app.cuisine.plan(null)
+            toast(tr("Cette recette n'est plus sur le robot"), Ui.WARN)
+        } else {
+            open(Section.RECIPES)
+            // Une page peut refuser de se fermer (recette en cours d'écriture).
+            if (stack.size == 1) push(RecipeScreen(this, r, p.factor))
+        }
+        timerChanged()
+    }
+
+    /** Bandeau qui sonne, au-dessus de l'écran sans cacher une pesée ni l'arrêt du robot. */
+    private fun ringCard(title: String, label: String, icon: Icon.Kind, second: View, first: View) {
         val card = Ui.horizontal(this, Gravity.CENTER_VERTICAL)
         card.background = Ui.round(Ui.SURFACE, Ui.R_FEUILLE, Ui.ACCENT, 2f)
         card.elevation = Ui.uf(24f)
         card.isClickable = true
         card.setPadding(Ui.u(18), Ui.u(14), Ui.u(14), Ui.u(14))
-        val badge = Ui.badge(this, Icon.Kind.TIMER, Ui.ACCENT, Ui.ACCENT_SOFT, 44)
-        timerBadge = badge.getChildAt(0)
-        card.addView(badge,
-            LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(14) })
+        val badge = Ui.badge(this, icon, Ui.ACCENT, Ui.ACCENT_SOFT, 44)
+        ringBadge = badge.getChildAt(0)
+        card.addView(badge, LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(14) })
         val texts = Ui.vertical(this)
-        texts.addView(Ui.title(this, tr("Minuteur terminé"), 22f))
-        texts.addView(Ui.ellipsize(Ui.text(this, label, 15.5f, Ui.TEXT2)))
+        texts.addView(Ui.title(this, title, 22f))
+        texts.addView(Ui.ellipsize(Ui.text(this, label, 15.5f, Ui.TEXT2), 2))
         card.addView(texts, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(14) })
-        card.addView(Ui.button(this, tr("Arrêter la sonnerie"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 17f) { stopTimer() })
-        val lp = Ui.flp(Ui.u(620), Ui.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        card.addView(second, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        card.addView(first)
+        val lp = Ui.flp(Ui.u(760), Ui.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         lp.topMargin = Ui.u(12)
         root.addView(card, lp)
-        timerCard = card
+        ringCard = card
+    }
+
+    // ------------------------------------------------------------------ reprise après une coupure
+
+    /** Une cuisson coupée en route : on propose de la finir, on ne relance jamais tout seul. */
+    private fun showInterrupted() {
+        val j = app.cuisine.tracker.interrupted ?: return
+        wakeScreen("cuisson interrompue")
+        val rest = j.rest
+        val away = System.currentTimeMillis() - j.savedAt
+        val lines = ArrayList<String>()
+        val ago = if (away in 60_000..30 * 86_400_000L) tr("il y a %s", Ui.minutes((away / 60_000).toInt())) else ""
+        lines += if (ago.isEmpty()) tr("« %s » s'est arrêté avant la fin.", j.spec.label) else tr("« %s » s'est arrêté %s, avant la fin.", j.spec.label, ago)
+        lines += if (rest == null) tr("Il restait %s : trop peu pour relancer ce programme. Vérifiez la cuisson et finissez à la main.", Ui.clock(j.leftMs))
+            else if (j.preheating) tr("Le préchauffage n'était pas fini : le programme reprendra au début.")
+            else tr("Il restait %s.", Ui.clock(rest.totalMs))
+        // Coupure de moins d'une minute : rien à en dire. Heure perdue (retour en 1970) : on le dit.
+        val noClock = away < 0 || away > 30 * 86_400_000L
+        if (noClock) lines += tr("Le robot n'a pas l'heure : il ne sait pas combien de temps a duré la coupure.")
+        if (j.spec.targetC > 0 && (noClock || away >= JobTracker.LONG_AWAY_MS)) lines += tr("Un plat resté tiède plus de deux heures peut rendre malade : dans le doute, jetez-le.")
+        val card = Ui.vertical(this)
+        card.background = Ui.feuille()
+        card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(22))
+        val head = Ui.horizontal(this)
+        head.addView(Ui.badge(this, Icon.Kind.BOLT, Ui.WARN, Ui.WARN_SOFT, 44), LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(14) })
+        head.addView(Ui.title(this, tr("Cuisson interrompue"), 25f), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        card.addView(head)
+        for (l in lines) card.addView(Ui.text(this, l, 17f, Ui.TEXT2).apply { setLineSpacing(0f, 1.22f) }, Ui.lp(t = 12))
+        val row = Ui.horizontal(this, Gravity.END or Gravity.CENTER_VERTICAL)
+        val drop = Ui.button(this, if (rest == null) "OK" else tr("Ne pas reprendre"), if (rest == null) Ui.Style.PRIMARY else Ui.Style.GHOST, height = 56) {
+            closeOverlay()
+            app.cuisine.tracker.forget()
+        }
+        row.addView(drop)
+        if (rest != null) row.addView(Ui.button(this, tr("Reprendre la cuisson"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 56) {
+            closeOverlay()
+            resumeJob(rest, j.restOrigin)
+        }, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
+        card.addView(row, Ui.lp(t = 24))
+        showOverlay(card, 680, dismissOnScrim = false)
+    }
+
+    private fun resumeJob(spec: JobSpec, origin: JobOrigin?) {
+        val r = origin?.let { app.recipes.get(it.recipeId) }
+        if (origin == null || r == null) {
+            startJob(spec, askPreheat = false, done = { v -> if (!v.ok) showInterrupted() })
+            return
+        }
+        open(Section.RECIPES)
+        val cook = CookScreen(this, r, origin.step, origin.factor)
+        push(cook)
+        startJob(spec, askPreheat = false, origin = origin) { v -> if (v.ok) cook.adopt(origin) else showInterrupted() }
     }
 
     private fun noteActivity() {
@@ -172,7 +313,7 @@ class MainActivity : Activity() {
         app.log.write("veille", "écran éteint après ${prefs.screenSleepMin} min")
         sleepView.visibility = View.VISIBLE
         sleepView.bringToFront()
-        window.attributes = window.attributes.apply { screenBrightness = 0f }
+        sleepView.refresh(app.cuisine)
         when (prefs.knobStandby) {
             "veilleuse" -> KnobLight.start(KnobLight.NIGHT_LEVEL)
             "eteint" -> KnobLight.start(0)
@@ -270,10 +411,7 @@ class MainActivity : Activity() {
         overlay = FrameLayout(this)
         overlay.visibility = View.GONE
         root.addView(overlay, Ui.flp())
-        sleepView = View(this).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            visibility = View.GONE
-        }
+        sleepView = SleepView(this).apply { visibility = View.GONE }
         root.addView(sleepView, Ui.flp())
         setContentView(root)
 
@@ -316,6 +454,7 @@ class MainActivity : Activity() {
             } else splash.start()
         }
 
+        app.cuisine.follow()
         app.machine.connect()
         // Le pilote moteur est une appli à part : prévenir s'il manque ou n'est pas de la même version.
         main.postDelayed({
@@ -392,6 +531,8 @@ class MainActivity : Activity() {
         unsubscribe = app.machine.onSnapshot { s -> dispatchSnapshot(s) }
         unsubscribeEvents = app.machine.onEvent { e -> onMachineEvent(e) }
         app.recipeLog.opener = opener
+        app.cuisine.onInterrupted = { showInterrupted() }
+        if (app.cuisine.tracker.interrupted != null && !overlayShown) main.post { showInterrupted() }
         main.removeCallbacks(themeCheck)
         main.postDelayed(themeCheck, 30_000)
         noteActivity()
@@ -469,6 +610,7 @@ class MainActivity : Activity() {
         if (preparing) { super.onStop(); return }
         unsubscribe?.invoke()
         unsubscribeEvents?.invoke()
+        app.cuisine.onInterrupted = null
         if (app.recipeLog.opener === opener) app.recipeLog.opener = null
         main.removeCallbacks(themeCheck)
         main.removeCallbacks(sleepCheck)
@@ -631,8 +773,8 @@ class MainActivity : Activity() {
             return true
         }
         noteActivity()
-        if (event.action == KeyEvent.ACTION_DOWN && app.timer.state == KitchenTimer.State.RINGING && isKnobPress(event.keyCode)) {
-            stopTimer()
+        if (event.action == KeyEvent.ACTION_DOWN && timers.ringing != null && isKnobPress(event.keyCode)) {
+            stopTimer(timers.ringing!!)
             return true
         }
         knobListener?.let { l ->
@@ -705,6 +847,14 @@ class MainActivity : Activity() {
                 if (!cuePlayed && Sounds.Kind.COUNTDOWN in sounds.custom)
                     app.log.write("sons", "compte : pas joué (son ${length ?: "?"} ms, programme ${snapshot.totalMs} ms, sons ${if (prefs.sound) "activés" else "coupés"})")
                 cuePlayed = false
+                // Recette guidée quittée pendant la cuisson : elle reprendra à l'étape suivante.
+                app.cuisine.activeProgress?.let { p ->
+                    val last = p.finish()
+                    if (last >= 0 && prefs.guidedRecipe == p.recipeId && stack.none { it is CookScreen }) {
+                        val n = app.recipes.get(p.recipeId)?.steps?.size ?: 0
+                        if (n > 0) prefs.guidedStep = (last + 1).coerceAtMost(n - 1)
+                    }
+                }
             }
             EventType.FAULT -> { sound(Sounds.Kind.ALERT); toast(e.message, Ui.DANGER) }
             EventType.LID_OPENED -> if (snapshot.busy || snapshot.state != null) toast(tr("Couvercle ouvert : pause"), Ui.WARN, refus = true)
@@ -828,7 +978,7 @@ class MainActivity : Activity() {
     }
 
     /** Choix de préchauffage avant la cuisson vapeur (identique au Monsieur Cuisine Smart). */
-    private fun askSteamPreheat(spec: JobSpec, onHotConfirmed: () -> Unit, done: (Verdict) -> Unit) {
+    private fun askSteamPreheat(spec: JobSpec, onHotConfirmed: () -> Unit, done: (Verdict) -> Unit, origin: JobOrigin?) {
         val card = Ui.vertical(this)
         card.background = Ui.feuille()
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(24))
@@ -848,11 +998,11 @@ class MainActivity : Activity() {
             .apply { setLineSpacing(0f, 1.22f) }, Ui.lp(t = 14, b = 22))
         card.addView(Ui.button(this, tr("Oui, préchauffer"), Ui.Style.PRIMARY, Icon.Kind.STEAM, height = 56, textSize = 18f) {
             closeOverlay()
-            launchJob(spec.copy(preheat = true, preheatDurationMs = Programs.STEAM_PREHEAT_MS), onHotConfirmed, done)
+            launchJob(spec.copy(preheat = true, preheatDurationMs = Programs.STEAM_PREHEAT_MS), onHotConfirmed, done, origin)
         }, Ui.lp(Ui.MATCH, Ui.WRAP))
         card.addView(Ui.button(this, tr("Non, sans préchauffer"), Ui.Style.SECONDARY, Icon.Kind.PLAY, height = 56, textSize = 18f) {
             closeOverlay()
-            launchJob(spec.copy(preheat = false, preheatDurationMs = 0L), onHotConfirmed, done)
+            launchJob(spec.copy(preheat = false, preheatDurationMs = 0L), onHotConfirmed, done, origin)
         }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
         showOverlay(card, 600)
     }
@@ -861,15 +1011,15 @@ class MainActivity : Activity() {
      * Démarre un programme ; pour la vapeur, demande d'abord s'il faut préchauffer (comme le
      * Monsieur Cuisine Smart), sauf si l'étape de recette le dit déjà ([askPreheat] à false) ; si le contenu est chaud, demande la confirmation de mixage.
      */
-    fun startJob(spec: JobSpec, askPreheat: Boolean = true, onHotConfirmed: () -> Unit = {}, done: (Verdict) -> Unit = {}) {
+    fun startJob(spec: JobSpec, askPreheat: Boolean = true, onHotConfirmed: () -> Unit = {}, origin: JobOrigin? = null, done: (Verdict) -> Unit = {}) {
         if (askPreheat && spec.kind == JobKind.STEAM && spec.smartProgram.isEmpty() && !spec.preheat) {
-            askSteamPreheat(spec, onHotConfirmed, done)
+            askSteamPreheat(spec, onHotConfirmed, done, origin)
             return
         }
-        launchJob(spec, onHotConfirmed, done)
+        launchJob(spec, onHotConfirmed, done, origin)
     }
 
-    private fun launchJob(spec: JobSpec, onHotConfirmed: () -> Unit, done: (Verdict) -> Unit) {
+    private fun launchJob(spec: JobSpec, onHotConfirmed: () -> Unit, done: (Verdict) -> Unit, origin: JobOrigin?) {
         app.launchedProgram = if (spec.smartProgram.isEmpty()) null else spec.label to spec.smartProgram
         machine.start(spec) { v ->
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND) && v.violations.size == 1) {
@@ -881,9 +1031,10 @@ class MainActivity : Activity() {
                     tr("Mixer quand même"), icon = Icon.Kind.THERMO,
                 ) {
                     onHotConfirmed()
-                    machine.start(spec.copy(hotBlendConfirmed = true)) { v2 -> refusal(v2); done(v2) }
+                    machine.start(spec.copy(hotBlendConfirmed = true)) { v2 -> if (v2.ok) app.cuisine.started(spec, origin); refusal(v2); done(v2) }
                 }
             } else {
+                if (v.ok) app.cuisine.started(spec, origin)
                 refusal(v)
                 done(v)
             }
@@ -1000,6 +1151,8 @@ class MainActivity : Activity() {
     companion object {
         /** La sonnerie du minuteur reprend toutes les 3 s. */
         private const val RING_EVERY_MS = 3_000L
+        /** « C'est l'heure de commencer » se fait entendre une minute. */
+        private const val PLAN_RING_MS = 60_000L
         /** Partie à rouvrir après une reconstruction (langue, thème). */
         private var reopenSection: Section? = null
 
@@ -1016,6 +1169,12 @@ class MainActivity : Activity() {
         /** MotionEvent.AXIS_SCROLL (API 26), valeur fixe pour Android 6. */
         private const val AXIS_SCROLL = 26
         private val clockFormat = SimpleDateFormat("HH:mm", Locale.FRANCE)
+
+        /** Heure d'un instant, « 19:30 ». */
+        fun clock(ms: Long): String {
+            clockFormat.timeZone = java.util.TimeZone.getDefault()
+            return clockFormat.format(Date(ms))
+        }
 
         /** Heure affichée ; le fuseau peut changer en cours de route (réglage automatique). */
         fun now(): String {

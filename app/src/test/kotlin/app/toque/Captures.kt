@@ -253,7 +253,7 @@ class CapturesRecetteGuidee : Captures() {
         shot(a, "guide-6-minuteur")
         org.junit.Assert.assertTrue(cook.onKnobPress())
         shot(a, "guide-7-minuteur-en-cours")
-        val t = a.app.timer
+        val t = a.timers.find("g1", 2)!!
         org.junit.Assert.assertTrue(t.isFor("g1", 2))
         org.junit.Assert.assertEquals(2.0, a.prefs.guidedFactor, 1e-6)
         call(cook, "go", 3)
@@ -264,7 +264,7 @@ class CapturesRecetteGuidee : Captures() {
         org.junit.Assert.assertEquals(app.toque.core.recipes.KitchenTimer.State.RINGING, t.state)
         shot(a, "guide-9-sonnerie")
         org.junit.Assert.assertFalse(a.snapshot.busy)
-        a.stopTimer()
+        a.stopTimer(t)
         org.junit.Assert.assertFalse(t.active)
         call(cook, "go", 4)
         shot(a, "guide-10-quantites")
@@ -751,4 +751,140 @@ class CapturesStyle : Captures() {
 
     @Test
     fun sombre() = tour("dark")
+}
+
+/** Minuteurs partout, reprise, carnet, enregistrement… : parcours des nouveautés, avec leurs captures. */
+class CapturesNouveautes : Captures() {
+    private fun job(label: String, elapsed: Long, total: Long, state: String = "RUNNING", temp: Int = 95) = ready(weight = 0, temp = temp).copy(
+        jobActive = true, jobKind = "MANUAL", jobLabel = label, jobState = state, elapsedMs = elapsed, totalMs = total, remainingMs = total - elapsed,
+        jobSpeed = 1, jobTempLevel = app.toque.core.machine.TemperatureTable.SMART.levelFor(100))
+    private fun call(o: Any, name: String, vararg args: Any) = o.javaClass.declaredMethods.first { it.name == name && it.parameterCount == args.size }
+        .apply { isAccessible = true }.invoke(o, *args)
+    private fun smart(theme: String = "sombre", more: (Prefs) -> Unit = {}) = activity { p ->
+        p.theme = theme; p.language = "fr"; app.toque.core.i18n.I18n.select("fr"); p.robot = "smart"; more(p)
+    }
+    private val level get() = app.toque.core.machine.TemperatureTable.SMART.levelFor(100)
+    private fun manual(ms: Long) = app.toque.core.machine.Programs.manual(1, level, app.toque.core.protocol.Direction.CLOCKWISE, ms)
+
+    @Test fun minuteursEtVeille() {
+        val a = smart()
+        samples(a)
+        a.app.machine.preview(ready())
+        shot(a, "neuf-01-accueil")
+        app.toque.ui.Feuilles.minuteurs(a)
+        shot(a, "neuf-02-minuteurs-vide")
+        a.closeOverlay()
+        org.junit.Assert.assertTrue(a.startTimer("Pain au four", app.toque.core.recipes.StepTimer(35 * 60)))
+        a.startTimer("Repos de la pâte", app.toque.core.recipes.StepTimer(10 * 60)); a.startTimer("Œufs", app.toque.core.recipes.StepTimer(60))
+        a.timers.list[1].pause()
+        app.toque.ui.Feuilles.minuteurs(a)
+        shot(a, "neuf-03-minuteurs")
+        a.closeOverlay()
+        a.app.cuisine.plan(app.toque.core.cooking.ReadyPlan("s1", "Risotto aux champignons", 1.0, System.currentTimeMillis() + 90 * 60_000L, 35))
+        a.open(app.toque.ui.Section.PROGRAMS)
+        shot(a, "neuf-04-programmes-minuteur")
+        val prog = a.current as app.toque.ui.screens.ProgramsScreen
+        prog.choisir(app.toque.core.recipes.StepMachine(app.toque.core.recipes.StepProgram.EGGS, 600))
+        shot(a, "neuf-05-oeufs")
+        // Trop de minuteurs : refusé, aucun n'est remplacé.
+        org.junit.Assert.assertTrue(a.startTimer("Riz", app.toque.core.recipes.StepTimer(900)))
+        org.junit.Assert.assertFalse(a.startTimer("De trop", app.toque.core.recipes.StepTimer(900)))
+        a.stopTimer(a.timers.list.last()); idle(6_000)
+        val veille = a.javaClass.getDeclaredField("sleepView").apply { isAccessible = true }.get(a) as app.toque.ui.SleepView
+        call(a, "sleepScreen")
+        veille.refresh(a.app.cuisine, java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 15) })
+        shot(a, "neuf-06-veille")
+        call(a, "wakeScreen", "essai")
+        idle(61_000)
+        org.junit.Assert.assertEquals("Œufs", a.timers.ringing!!.label)
+        shot(a, "neuf-07-sonnerie")
+        a.stopTimer(a.timers.ringing!!)
+        org.junit.Assert.assertEquals(2, a.timers.list.size)
+        // Tout est dans le fichier, prêt pour le prochain démarrage.
+        a.app.cuisine.saveTimers(); a.app.cuisine.flush()
+        val again = Cuisine(a.app)
+        org.junit.Assert.assertEquals(listOf("Pain au four", "Repos de la pâte"), again.timers.list.map { it.label })
+        org.junit.Assert.assertEquals("Risotto aux champignons", again.plan!!.title)
+        // L'heure de commencer arrive.
+        a.app.cuisine.plan(app.toque.core.cooking.ReadyPlan("s1", "Risotto aux champignons", 1.0, System.currentTimeMillis() + 30 * 60_000L, 35))
+        idle(1_000)
+        shot(a, "neuf-08-heure-de-commencer")
+        org.junit.Assert.assertFalse("rien ne démarre", a.snapshot.busy)
+        a.openPlan()
+        org.junit.Assert.assertTrue(a.current is app.toque.ui.screens.RecipeScreen)
+        shot(a, "neuf-09-fiche")
+        app.toque.ui.Feuilles.horaire(a, RISOTTO, 1.0)
+        shot(a, "neuf-10-horaire")
+        a.closeOverlay()
+        call(a.current!!, "setFactor", 3.0)
+        shot(a, "neuf-11-bol-trop-plein")
+        push(a, app.toque.ui.screens.WeighAllScreen(a, RISOTTO))
+        a.app.machine.preview(ready(weight = 0)); a.app.machine.preview(ready(weight = 22))
+        shot(a, "neuf-12-tout-peser")
+        repeat(app.toque.core.recipes.Quantities.weighable(RISOTTO.allIngredients).size) { a.current!!.onKnobPress(); idle() }
+        org.junit.Assert.assertTrue("revenu à la fiche", a.current is app.toque.ui.screens.RecipeScreen)
+    }
+
+    @Test fun cuissonCoupeeEtCarnet() {
+        val a = smart("clair")
+        samples(a)
+        a.app.machine.preview(ready())
+        val k = a.app.cuisine
+        // Une cuisson libre pendant qu'on enregistre sa recette.
+        push(a, app.toque.ui.screens.RecorderScreen(a))
+        shot(a, "neuf-20-enregistrer-vide")
+        a.app.machine.preview(ready(weight = 412))
+        val name = a.current!!.javaClass.getDeclaredField("name").apply { isAccessible = true }.get(a.current) as android.widget.EditText
+        name.setText("carottes")
+        call(a.current!!, "addWeigh")
+        k.recorder!!.ingredient("1 oignon"); k.recorder!!.gesture("Racler les bords")
+        val spec = manual(12 * 60_000L)
+        k.started(spec, null)
+        for (i in 0..40) { a.app.machine.preview(job(spec.label, i * 18_000L, spec.totalMs, temp = minOf(100, 37 + i * 3))); idle(10_000) }
+        a.app.machine.preview(job(spec.label, spec.totalMs, spec.totalMs, "FINISHED"))
+        org.junit.Assert.assertEquals(3, k.recorder!!.steps.size)
+        shot(a, "neuf-21-enregistrer")
+        a.open(app.toque.ui.Section.MANUAL)
+        shot(a, "neuf-22-fin-garder-au-chaud")
+        app.toque.ui.Feuilles.gardeAuChaud(a)
+        shot(a, "neuf-23-garder-au-chaud")
+        a.closeOverlay()
+        a.app.machine.preview(ready())
+        k.keep(app.toque.core.cooking.Preset("Béchamel", app.toque.core.recipes.StepMachine(seconds = 600, speed = 3, tempC = 90)))
+        app.toque.ui.Feuilles.reglages(a, app.toque.core.recipes.StepMachine(seconds = 60, speed = 2)) {}
+        shot(a, "neuf-24-mes-reglages")
+        a.closeOverlay()
+        push(a, app.toque.ui.screens.JournalScreen(a))
+        shot(a, "neuf-25-carnet")
+        a.open(app.toque.ui.Section.MANUAL)
+        push(a, app.toque.ui.screens.RecorderScreen(a))
+        call(a.current!!, "finishRecipe")
+        idle()
+        org.junit.Assert.assertNull(k.recorder)
+        org.junit.Assert.assertEquals("le brouillon est déjà écrit", 1, a.app.recipeLog.store.drafts().size)
+        shot(a, "neuf-26-brouillon")
+
+        // Recette guidée : on change de partie pendant la cuisson, rien n'est oublié.
+        a.open(app.toque.ui.Section.RECIPES)
+        val at = RISOTTO.steps.indexOfLast { it.machine != null }
+        push(a, app.toque.ui.screens.CookScreen(a, RISOTTO, at))
+        val o = app.toque.core.cooking.JobOrigin("s1", at)
+        val cook = RISOTTO.steps[at].machine!!.toJob("Étape · Risotto")!!
+        k.started(cook, o)
+        (a.current as app.toque.ui.screens.CookScreen).adopt(o)
+        a.app.machine.preview(job(cook.label, 60_000, cook.totalMs)); a.app.machine.preview(job(cook.label, 300_000, cook.totalMs))
+        // Coupure : l'appli repart de ses fichiers.
+        k.flush()
+        val after = Cuisine(a.app)
+        org.junit.Assert.assertNull("rien n'est proposé avant que la base soit prête", after.tracker.interrupted)
+        // Le pilote redémarre sans son programme : la reprise est proposée, jamais lancée.
+        a.app.machine.preview(ready(temp = 80))
+        idle(500)
+        org.junit.Assert.assertEquals(o, k.tracker.interrupted!!.origin)
+        org.junit.Assert.assertTrue(a.overlayShown)
+        shot(a, "neuf-27-reprise")
+        call(a, "resumeJob", k.tracker.interrupted!!.rest!!, k.tracker.interrupted!!.restOrigin!!)
+        idle()
+        org.junit.Assert.assertEquals(at, (a.current as app.toque.ui.screens.CookScreen).index)
+    }
 }

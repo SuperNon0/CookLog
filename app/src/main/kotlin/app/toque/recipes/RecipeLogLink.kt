@@ -314,6 +314,19 @@ class RecipeLogLink(private val app: ToqueApp) {
         return if (list.isEmpty()) e.message.orEmpty() else list.take(4).joinToString("\n")
     }
 
+    /** Envoie un évènement (hors du fil principal). Rend le code de la réponse, 0 sans réponse, et l'attente demandée en s. */
+    fun event(body: Map<String, Any?>): Pair<Int, Int> {
+        if (cut || "etat" !in prefs.recipelogRights) return 403 to 0
+        val c = client() ?: return 401 to 0
+        return try {
+            c.event(body)
+            204 to 0
+        } catch (e: RlException) {
+            if (e.keyCut) { cut = true; main.post { changed() } }
+            e.code to e.retryAfterS
+        }
+    }
+
     // ------------------------------------------------------------------ état du robot
 
     private fun cookingNow(): RlState.Cooking? = app.cooking?.let { (r, i) -> RlState.Cooking(r, i, app.cookingFactor) }

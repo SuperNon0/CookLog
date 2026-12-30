@@ -6,11 +6,13 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.core.cooking.BowlVolume
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.recipelog.RlRecipes
 import app.toque.core.recipes.Ingredients
 import app.toque.core.recipes.McOnline
+import app.toque.core.recipes.Quantities
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.Scaling
 import app.toque.core.recipes.Step
@@ -26,9 +28,9 @@ import app.toque.ui.Ui
 import app.toque.ui.accelerateOnHold
 
 /** Fiche recette : photo et actions à gauche ; ingrédients, étapes et avis à droite, en onglets. */
-class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
+class RecipeScreen(a: MainActivity, private val base: Recipe, startFactor: Double = base.multiplier) : Screen(a) {
     /** Multiplicateur choisi pour cette cuisson ; la recette enregistrée ne change pas. */
-    private var factor = Scaling.clamp(base.multiplier)
+    private var factor = Scaling.clamp(startFactor)
     private var recipe = Scaling.scale(base, factor)
     /** Identifiant dans RecipeLog, null pour une recette venue d'ailleurs. */
     private val siteId = RlRecipes.siteId(base.id)
@@ -92,6 +94,14 @@ class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
             actions.addView(edit, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
         }
         left.addView(actions, Ui.lp(t = 14))
+        val before = Ui.horizontal(c)
+        if (Quantities.weighable(base.allIngredients).isNotEmpty()) before.addView(Ui.button(c, tr("Tout peser"), Ui.Style.SECONDARY, Icon.Kind.SCALE, height = 50, textSize = 16f) {
+            a.push(WeighAllScreen(a, recipe))
+        }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(10) })
+        before.addView(Ui.button(c, tr("Prêt à…"), Ui.Style.SECONDARY, Icon.Kind.CLOCK, height = 50, textSize = 16f) {
+            app.toque.ui.Feuilles.horaire(a, base, factor)
+        }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        left.addView(before, Ui.lp(t = 10))
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 0.4f).apply { rightMargin = Ui.u(20) })
 
         // ---- colonne droite : onglets
@@ -138,12 +148,19 @@ class RecipeScreen(a: MainActivity, private val base: Recipe) : Screen(a) {
             if (i < PRESETS.size) setFactor(PRESETS[i]) else { refreshScale(); chooseMass(total) }
         }, Ui.lp(Ui.WRAP, Ui.WRAP))
         if (!Scaling.isOne(factor)) scaleBox.addView(Ui.text(c, tr("Durées de la recette à ×1, vérifiez la cuisson."), 14.5f, Ui.WARN), Ui.lp(t = 8))
+        when (BowlVolume.check(recipe)) {
+            BowlVolume.Alert.FULL -> tr("Environ %s l si tout va dans le bol : il en tient %d au plus. Faites-le en plusieurs fois.", liters(BowlVolume.total(recipe)), BowlVolume.MAX_ML / 1000)
+            BowlVolume.Alert.FAST_LIQUID -> tr("Environ %s l de liquide : à vitesse 10 ou en Turbo, %s l au plus, sinon ça déborde.", liters(BowlVolume.liquid(recipe)), liters(BowlVolume.MAX_FAST_LIQUID_ML))
+            BowlVolume.Alert.NONE -> null
+        }?.let { scaleBox.addView(Ui.ellipsize(Ui.text(c, it, 14.5f, Ui.DANGER).apply { setLineSpacing(0f, 1.1f) }, 3), Ui.lp(t = 6)) }
         val heavy = Scaling.tooHeavy(recipe)
         if (heavy.isNotEmpty()) {
             val names = heavy.take(2).joinToString(", ") { (if (it.label.isEmpty()) "" else it.label + " ") + tr("%d g", it.grams) }
             scaleBox.addView(Ui.ellipsize(Ui.text(c, tr("Plus de %d g : %s. À peser en plusieurs fois.", Weighing.MAX_GRAMS, names), 14.5f, Ui.DANGER), 2), Ui.lp(t = 6))
         }
     }
+
+    private fun liters(ml: Int): String = String.format(I18n.locale, "%.1f", ml / 1000.0)
 
     private fun setFactor(f: Double) {
         factor = Scaling.clamp(f)

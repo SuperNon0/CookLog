@@ -28,8 +28,8 @@ class ToqueApp : Application() {
     val homeAssistant: HomeAssistant by lazy { HomeAssistant(this) }
     val recipeLog: RecipeLogLink by lazy { RecipeLogLink(this) }
 
-    /** Minuteur d'une étape sans le robot ; gardé ici pour survivre à un changement d'écran ou de thème. */
-    val timer = app.toque.core.recipes.KitchenTimer { android.os.SystemClock.elapsedRealtime() }
+    /** Minuteurs, programme en cours, carnet… : ce qui survit à un changement d'écran et à une coupure. */
+    val cuisine: Cuisine by lazy { Cuisine(this) }
 
     /** Recette guidée affichée et son étape (pour MQTT) ; null hors de l'écran de recette. */
     @Volatile var cooking: Pair<app.toque.core.recipes.Recipe, Int>? = null

@@ -36,12 +36,19 @@ class RlStore(private val dir: File) {
     /** Faux après une mise à jour qui change la conversion : tout le catalogue est à refaire. */
     val converted: Boolean get() = format == FORMAT
 
-    /** Prépare la copie pour ce site : celle d'un autre site est effacée (ses identifiants ne valent rien ici). */
+    /**
+     * Prépare la copie pour ce site : celle d'un autre site est effacée (ses identifiants ne valent rien ici).
+     * Les brouillons restent. Ceux d'une recette existante deviennent des recettes nouvelles : envoyés
+     * avec leur ancien identifiant, ils pourraient écraser une autre recette du nouveau site.
+     */
     @Synchronized
     fun useSite(origin: String) {
         if (site == origin) return
         recipes.deleteRecursively()
-        drafts.deleteRecursively()
+        for (d in drafts()) if (d.id != null) {
+            putDraft(d.copy(key = "", id = null, version = 0))
+            removeDraft(d.key)
+        }
         handled.clear()
         site = origin
         since = ""

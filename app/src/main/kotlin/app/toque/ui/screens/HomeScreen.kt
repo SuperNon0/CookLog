@@ -317,4 +317,6 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     }
 
     override fun onSnapshot(s: Snapshot) = status.update(s)
+
+    override fun onTimer() = status.kitchen()
 }

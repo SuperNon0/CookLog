@@ -6,11 +6,13 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.core.i18n.tr
+import app.toque.core.i18n.trKey
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.JobKind
 import app.toque.core.machine.JobSpec
 import app.toque.core.machine.Programs
 import app.toque.core.machine.Snapshot
+import app.toque.core.recipes.StepMachine
 import app.toque.core.smart.SmartProgram
 import app.toque.ui.Anim
 import app.toque.ui.Carrousel
@@ -47,6 +49,12 @@ class Programme(
         seconds = (seconds + dir * pas).coerceIn(min, max)
     }
 
+    /** Reprend la durée et la température d'une cuisson passée. */
+    fun reprendre(m: StepMachine) {
+        seconds = m.seconds.coerceIn(min, max)
+        smart?.let { if (it.heated && m.tempC > 0) celsius = it.clampTemperature(m.tempC) }
+    }
+
     fun bumpTemperature(dir: Int) {
         val p = smart ?: return
         if (p.adjustableTemperature) celsius = p.clampTemperature(celsius + dir * p.stepC)
@@ -60,6 +68,9 @@ class Programme(
     }
 
     companion object {
+        /** Cuisson des œufs, eau froide au départ. Durées à ajuster : elles dépendent de la taille et du nombre d'œufs. */
+        val OEUFS = listOf(trKey("Coque") to 480, trKey("Mollet") to 600, trKey("Dur") to 840)
+
         fun duration(s: Int): String = when {
             s < 3600 -> Ui.duration(s)
             s % 3600 == 0 -> "${s / 3600} h"
@@ -116,6 +127,8 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
     private var duration: TextView? = null
     private var temperature: TextView? = null
     private var start: View? = null
+    /** Coque, mollet, dur : seulement pour les œufs. */
+    private var oeufs: LinearLayout? = null
     private var turbo: HoldButton? = null
 
     override val actions: View by lazy {
@@ -156,6 +169,10 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
         reglages.removeAllViews()
         duration = reglage(tr("Durée"), 156, p.adjustableDuration, fast = true) { d -> p.bumpDuration(d); refresh() }
         val smart = p.smart
+        if (smart == SmartProgram.EGGS) {
+            oeufs = LinearLayout(c)
+            reglages.addView(oeufs, 0, Ui.lp(Ui.WRAP, Ui.WRAP, r = 24))
+        } else oeufs = null
         temperature = if (smart != null && smart.heated) reglage(tr("Température"), 118, smart.adjustableTemperature) { d -> p.bumpTemperature(d); refresh() } else null
         val b = Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 60, textSize = 20f) { launch() }
         reglages.addView(b)
@@ -188,6 +205,23 @@ class ProgramsScreen(a: MainActivity) : Screen(a) {
         duration?.text = Programme.duration(p.seconds)
         temperature?.text = tr("%d °C", p.celsius)
         fin.text = p.end()
+        oeufs?.let { box ->
+            box.removeAllViews()
+            box.addView(Ui.segmented(c, Programme.OEUFS.map { null to tr(it.first) }, Programme.OEUFS.indexOfFirst { it.second == p.seconds }, 56) { i ->
+                p.seconds = Programme.OEUFS[i].second
+                box.post { refresh() }
+            })
+        }
+    }
+
+    /** Pose au milieu le programme de [m], avec ses réglages. Rien ne démarre. */
+    fun choisir(m: StepMachine) {
+        view // l'écran peut ne jamais avoir été ouvert
+        val i = progs.indexOfFirst { if (m.program.smart != null) it.smart == m.program.smart else it.smart == null && it.dessin == m.program.key }
+        if (i < 0) return
+        progs[i].reprendre(m)
+        carrousel.poser(i)
+        montrer()
     }
 
     private fun launch() {

@@ -14,8 +14,10 @@ android {
         applicationId = "app.toque.pilote"
         minSdk = 23
         targetSdk = 28
-        versionCode = 3
-        versionName = "1.2"
+        // À augmenter dès que le pilotage change : sinon la mise à jour intégrée garde l'ancien pilote.
+        // PilotVersionTest le vérifie avec pilote/versions.txt.
+        versionCode = 4
+        versionName = "1.3"
     }
 
     signingConfigs {

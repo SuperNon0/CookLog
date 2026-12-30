@@ -149,6 +149,13 @@ class Prefs(context: Context) {
         }
 
     /** Dernière recherche automatique d'une nouvelle version (ms). */
+    /** Pendant la veille : grande horloge, ou écran noir. */
+    var sleepClock: Boolean
+        get() = p.getBoolean("sleepClock", true)
+        set(v) {
+            p.edit().putBoolean("sleepClock", v).commit()
+        }
+
     var lastUpdateCheck: Long
         get() = p.getLong("lastUpdateCheck", 0L)
         set(v) {

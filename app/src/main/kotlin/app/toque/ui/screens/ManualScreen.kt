@@ -33,8 +33,35 @@ import app.toque.ui.isSmart
  * chauffe, en sens inverse ou avec le fouet) plutôt que refusés au démarrage.
  */
 class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? = null) : Screen(a) {
-    override val title = JobKind.MANUAL.label
+    override val title = tr("Cuisson")
     override val section = Section.MANUAL
+
+    override val actions: View get() {
+        val row = Ui.horizontal(c)
+        fun b(text: String, icon: Icon.Kind, go: () -> Unit) = row.addView(Ui.button(c, text, Ui.Style.SECONDARY, icon, height = 44, textSize = 16f) { go() },
+            Ui.lp(Ui.WRAP, Ui.WRAP, l = if (row.childCount > 0) 10 else 0))
+        b(tr("Mes réglages"), Icon.Kind.STAR) { app.toque.ui.Feuilles.reglages(a, setting()) { load(it) } }
+        b(tr("Carnet"), Icon.Kind.BOOK) { a.push(JournalScreen(a)) }
+        // Pendant l'enregistrement, la pastille du haut y ramène déjà.
+        if (a.app.cuisine.recorder == null) b(tr("Noter ma recette"), Icon.Kind.PENCIL) { a.push(RecorderScreen(a)) }
+        return row
+    }
+
+    /** Le réglage affiché, en unités de recette. */
+    private fun setting() = app.toque.core.recipes.StepMachine(app.toque.core.recipes.StepProgram.MANUAL, if (live) configuredSeconds else seconds, speed,
+        if (tempLevel > 0) TemperatureTable.current.celsius(tempLevel) else 0, reverse, accessory)
+
+    /** Pose un réglage gardé. Rien ne démarre, et une cuisson en cours n'est pas touchée. */
+    private fun load(m: app.toque.core.recipes.StepMachine) {
+        if (a.snapshot.busy) { a.toast(tr("Arrêtez d'abord le programme en cours"), Ui.WARN, refus = true); return }
+        seconds = m.seconds.coerceAtLeast(5)
+        tempLevel = m.temperatureLevel
+        speed = m.speed.coerceIn(1, 10)
+        reverse = m.reverse
+        accessory = m.accessory
+        configuredSeconds = seconds
+        refresh()
+    }
 
     private var seconds = preset?.seconds?.takeIf { it > 0 } ?: 60
     private var tempLevel = preset?.temperatureLevel ?: 0

@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.Prefs
+import app.toque.core.cooking.KeepWarm
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
@@ -136,6 +137,13 @@ class StatusPills(private val a: MainActivity, showClock: Boolean = true) : Line
     private val lid = Ui.chip(a, tr("Couvercle ouvert"), Icon.Kind.LID, Ui.WARN, Ui.WARN_SOFT)
     private val temp = Ui.chip(a, "", Icon.Kind.THERMO, Ui.TEXT2)
     private val link = Ui.chip(a, "", null, Ui.TEXT)
+    /** Minuteurs : toujours là, d'un appui, sur tous les écrans. */
+    private val timer = Ui.chip(a, "", Icon.Kind.TIMER, Ui.TEXT2)
+    private val plan = Ui.chip(a, "", Icon.Kind.CLOCK, Ui.TEXT2)
+    private val record = Ui.chip(a, tr("Recette en cours"), Icon.Kind.PENCIL, Ui.ACCENT, Ui.ACCENT_SOFT)
+    /** Pastilles courtes, quand l'écran a ses propres boutons en haut. */
+    var compact = false
+        set(v) { field = v; kitchen() }
     private val dot = View(a)
     private val clock = Ui.text(a, "", 21f, Ui.TEXT, Ui.REGULAR)
     private val handler = Handler(Looper.getMainLooper())
@@ -151,6 +159,16 @@ class StatusPills(private val a: MainActivity, showClock: Boolean = true) : Line
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        for (v in listOf(record, plan, timer)) {
+            v.isClickable = true
+            v.minimumHeight = Ui.u(40)
+            addView(v, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
+        }
+        record.tap { if (a.current !is app.toque.ui.screens.RecorderScreen) a.push(app.toque.ui.screens.RecorderScreen(a)) }
+        plan.tap { Feuilles.horairePrevu(a) }
+        timer.tap { Feuilles.minuteurs(a) }
+        timer.contentDescription = tr("Minuteurs")
+        record.contentDescription = tr("Recette en cours")
         addView(lid, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
         addView(temp, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
         link.addView(dot, 0, LayoutParams(Ui.u(9), Ui.u(9)).apply { rightMargin = Ui.u(7) })
@@ -158,6 +176,7 @@ class StatusPills(private val a: MainActivity, showClock: Boolean = true) : Line
         if (showClock) addView(clock, Ui.lp(Ui.WRAP, Ui.WRAP, l = 14))
         lid.visibility = GONE
         temp.visibility = GONE
+        kitchen()
         // Appui long sur l'heure : commandes d'Android (Retour, Accueil, Applis récentes), utiles
         // quand la barre de navigation d'Android est retirée (module Magisk camybrith_sans_barre).
         clock.isLongClickable = true
@@ -173,7 +192,27 @@ class StatusPills(private val a: MainActivity, showClock: Boolean = true) : Line
         }
     }
 
+    /** Minuteurs, horaire prévu, recette en cours d'enregistrement. */
+    fun kitchen() {
+        val all = a.timers.list
+        val t = a.timers.ringing ?: a.timers.next ?: all.firstOrNull()
+        val text = Ui.chipText(timer)
+        text.visibility = if (t == null) GONE else VISIBLE
+        (Ui.chipIcon(timer)?.layoutParams as? LayoutParams)?.rightMargin = if (t == null) 0 else Ui.u(6)
+        if (t != null) text.text = Ui.clock(t.remainingMs) + if (all.size > 1) " · ${all.size}" else ""
+        val col = if (t == null) Ui.TEXT2 else Ui.ACCENT
+        text.setTextColor(col)
+        Ui.chipIcon(timer)?.color = col
+        val p = a.app.cuisine.plan
+        plan.visibility = if (p == null) GONE else VISIBLE
+        if (p != null) Ui.chipText(plan).text = if (compact) MainActivity.clock(if (p.told) p.readyAt else p.startAt) else if (p.told) tr("Prêt à %s", MainActivity.clock(p.readyAt)) else tr("Commencer à %s", MainActivity.clock(p.startAt))
+        record.visibility = if (a.app.cuisine.recorder == null) GONE else VISIBLE
+        Ui.chipText(record).visibility = if (compact) GONE else VISIBLE
+        (Ui.chipIcon(record)?.layoutParams as? LayoutParams)?.rightMargin = if (compact) 0 else Ui.u(6)
+    }
+
     override fun onAttachedToWindow() {
+        kitchen()
         super.onAttachedToWindow()
         handler.removeCallbacks(tick)
         tick.run()
@@ -238,6 +277,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         actions.removeAllViews()
         (v?.parent as? FrameLayout)?.removeView(v)
         if (v != null) actions.addView(v, Ui.flp(Ui.WRAP, Ui.WRAP))
+        status.compact = v != null
     }
 
     fun setTitle(t: String, subtitle: String, canGoBack: Boolean) {
@@ -295,6 +335,7 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
     private val pauseBtn: LinearLayout
     private val stopBtn: LinearLayout
     private val okBtn: LinearLayout
+    private val warmBtn: LinearLayout
     /** Fin de cuisson : l'horloge sonne une fois, puis reste jusqu'à « OK ». */
     private val bell = Icon(a, Icon.Kind.TIMER, DOCK_OK)
     private val faultText = Ui.text(a, "", 18f, Ui.ON_DANGER, Ui.MEDIUM)
@@ -320,6 +361,8 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
         pauseBtn = Ui.button(a, "", Ui.Style.DOCK, Icon.Kind.PAUSE, height = 56, textSize = 21f) { onPause() }
         stopBtn = Ui.button(a, "", Ui.Style.DANGER, Icon.Kind.STOP, height = 56, textSize = 21f) { a.machine.stop() }
         okBtn = Ui.button(a, "OK", Ui.Style.DOCK, Icon.Kind.CHECK, height = 56) { a.machine.clearFinished() }
+        warmBtn = Ui.button(a, tr("Garder au chaud"), Ui.Style.DOCK, Icon.Kind.THERMO, height = 56, textSize = 17f) { Feuilles.gardeAuChaud(a) }
+        jobRow.addView(warmBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
         jobRow.addView(pauseBtn, Ui.lp(Ui.WRAP, Ui.WRAP))
         jobRow.addView(stopBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
         jobRow.addView(okBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
@@ -373,6 +416,7 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
             time.text = "●"
             progress.progress = 0f
             setButtons(running = false, ended = false, turbo = true)
+            warmBtn.visibility = View.GONE
             return
         }
         label.text = s.jobLabel
@@ -417,6 +461,10 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
         Ui.chipIcon(dirChip)?.color = DOCK_COOL
         val ended = st == JobState.FINISHED || st == JobState.ABORTED
         setButtons(running = st != JobState.PAUSED, ended = ended, turbo = false)
+        val warm = st == JobState.FINISHED && KeepWarm.offered(a.app.cuisine.tracker.last)
+        warmBtn.visibility = if (warm) View.VISIBLE else View.GONE
+        // La place des pastilles : la cuisson est finie, elles n'apprennent plus rien.
+        if (warm) chips.visibility = View.INVISIBLE
     }
 
     private fun setButtons(running: Boolean, ended: Boolean, turbo: Boolean) {

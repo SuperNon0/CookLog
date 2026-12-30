@@ -217,6 +217,9 @@ class RlClient(private val site: RlSite, private val key: String, private val tr
     /** Envoie l'état ; la réponse peut porter des ordres en attente. */
     fun state(body: Map<String, Any?>): List<RlOrder> = ordersOf(call("POST", "/etat", body))
 
+    /** Évènement de cuisson, que RecipeLog peut transmettre au téléphone. */
+    fun event(body: Map<String, Any?>) { send("POST", "/evenements", body, emptyMap(), auth = true, timeoutMs = TIMEOUT_MS) }
+
     private fun ordersOf(m: Map<String, Any?>): List<RlOrder> = m["commandes"].list().mapNotNull { e ->
         val o = e.obj()
         val id = o.str("id")?.takeIf { ORDER.matches(it) } ?: return@mapNotNull null

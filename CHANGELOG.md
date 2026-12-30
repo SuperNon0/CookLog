@@ -29,6 +29,20 @@
   température du bol affichée seulement s'il est chaud, étapes sans robot en grand.
 * **Contenu chaud** : la lame monte vraiment d'une vitesse à la fois à partir de 60 °C. Sur le Smart, le
   réglage existait mais n'avait aucun effet.
+* **Reprise après coupure** : si le courant ou l'appli s'arrête pendant une cuisson, le robot propose de
+  la finir, avec le temps qui restait. Il ne repart jamais tout seul.
+* **Quatre minuteurs à la fois**, visibles sur tous les écrans, avec un nom. Ils survivent à un arrêt.
+* **Mes réglages** : garde les réglages de cuisson que tu refais souvent.
+* **Carnet de cuisson** : les 50 dernières cuissons, avec leur courbe de température.
+* **Noter ma recette en cuisinant** : pesées, gestes et cuissons deviennent les étapes d'un brouillon.
+* **Tout peser avant de commencer**, et **Prêt à telle heure** : le robot sonne quand il faut commencer.
+* **Garder au chaud** à 65 °C, proposé à la fin d'une cuisson chaude.
+* **Œufs coque, mollets ou durs** : 8, 10 ou 14 min, des durées de départ à ajuster.
+* **Bol trop plein** : la fiche prévient au-delà de 3 l, ou de 2,5 l de liquide à vitesse 10 et en Turbo.
+* **Écran de veille** : grande horloge le jour, écran noir de 23 h à 7 h.
+* **Alertes sur le téléphone** : le robot les envoie à ton site RecipeLog. Rien n'arrive tant que le
+  site ne sait pas les recevoir.
+* **RecipeLog** : changer l'adresse du site n'efface plus les brouillons.
 * **Sous-vide** : si l'eau n'est pas à température après une heure, le minuteur ne part plus. Le robot
   s'arrête, prévient et demande s'il faut reprendre.
 
@@ -55,6 +69,20 @@
   temperature shown only when it is hot, larger text for steps without the robot.
 * **Hot content**: from 60 °C the blade now really speeds up one step at a time. On the Smart, the
   setting existed but had no effect.
+* **Resume after an outage**: if the power or the app stops while cooking, the robot offers to finish,
+  with the time that was left. It never restarts by itself.
+* **Four timers at once**, visible on every screen, with a name. They survive a shutdown.
+* **My settings**: keep the cooking settings you often use.
+* **Cooking log**: the last 50 sessions, with their temperature curve.
+* **Record my recipe while cooking**: weighings, actions and cooking become the steps of a draft.
+* **Weigh everything first**, and **Ready at a set time**: the robot rings when it is time to start.
+* **Keep warm** at 65 °C, offered after hot cooking.
+* **Soft, medium or hard eggs**: 8, 10 or 14 min, starting points to adjust.
+* **Bowl too full**: the recipe page warns above 3 l, or 2.5 l of liquid at speed 10 and Turbo.
+* **Sleep screen**: large clock by day, black from 11 pm to 7 am.
+* **Phone alerts**: the robot sends them to your RecipeLog site. Nothing arrives until the site can
+  receive them.
+* **RecipeLog**: changing the site address no longer deletes drafts.
 * **Sous-vide**: if the water is not at temperature after an hour, the timer no longer starts. The robot
   stops, warns you and asks whether to resume.
 

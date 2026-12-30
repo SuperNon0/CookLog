@@ -10,7 +10,10 @@ import app.toque.core.machine.JobState
 import app.toque.core.machine.LinkState
 import app.toque.core.machine.Snapshot
 import app.toque.core.machine.TemperatureTable
+import app.toque.core.recipelog.RlAlert
+import app.toque.core.recipelog.RlAlertQueue
 import app.toque.core.recipelog.RlClient
+import app.toque.core.recipelog.RlDraft
 import app.toque.core.recipelog.RlException
 import app.toque.core.recipelog.RlHttps
 import app.toque.core.recipelog.RlLinkState
@@ -356,6 +359,62 @@ class RecipeLogTest {
         assertEquals(emptySet<String>(), RlStore(dir).ids())
         assertEquals("", RlStore(dir).since)
         assertNull(RlStore(dir).resultOf("cmd_1"))
+    }
+
+    @Test fun draftsSurviveANewAddress() {
+        val dir = tmp.newFolder()
+        val s = RlStore(dir)
+        // Écrit avant toute liaison.
+        s.putDraft(RlDraft(title = "Soupe", ingredients = listOf("400 g carottes")))
+        s.useSite("https://a.cc")
+        s.putDraft(RlRecipes.draft(riceMap).copy(title = "Riz au lait de mamie"))
+        s.useSite("https://b.cc")
+        val left = RlStore(dir).drafts()
+        assertEquals(setOf("Soupe", "Riz au lait de mamie"), left.map { it.title }.toSet())
+        assertTrue("aucun ne peut écraser une recette du nouveau site", left.all { it.id == null && it.version == 0 })
+        assertEquals(RlRecipes.draft(riceMap).sections.map { it.steps.size }, left.first { it.title != "Soupe" }.sections.map { it.steps.size })
+    }
+
+    // ---- alertes
+
+    @Test fun alertsRetryThenGiveUp() {
+        var clock = 1_000L
+        var wall = 1_798_655_000_000L
+        var kept: Map<String, Any?>? = null
+        var n = 0
+        fun queue() = RlAlertQueue({ clock }, { wall }, { "id${n++}" }) { m -> kept = m?.let { Json.parse(Json.write(it)).obj() } }
+        val q = queue()
+        q.add(RlAlert.Type.DONE, linkedMapOf("plat" to "Risotto", "detail" to "x".repeat(400), "recette" to null))
+        val a = q.due()!!
+        clock += 3_000
+        val b = a.body(clock)
+        assertEquals("fin", b["type"]); assertEquals(300, (b["detail"] as String).length); assertFalse("recette" in b); assertEquals(3L, b["ilYaS"])
+        assertTrue(b["quand"].toString(), Regex("2026-12-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ").matches(b["quand"] as String))
+        // Envoi au faux site : adresse, clé et réponse.
+        answer = { RlResponse(204, "") }
+        client.event(b)
+        assertEquals("POST", sent.last().method); assertTrue(sent.last().url.endsWith("/v1/evenements")); assertTrue(sent.last().headers["Authorization"]!!.startsWith("Bearer clk_"))
+        // Pas de réponse : 10 s, 1 min, 5 min, avec le même identifiant.
+        for (wait in listOf(10_000L, 60_000L, 300_000L, 300_000L)) {
+            assertFalse(q.result(a, 0)); assertNull(q.due()); assertEquals(wait, q.waitMs()); clock += wait; assertEquals("id0", q.due()!!.id)
+        }
+        clock += RlAlertQueue.KEEP_MS; assertNull("trop vieux", q.due()); assertNull(q.waitMs())
+        // RecipeLog pas encore à jour, ou clé coupée : pas de nouvel essai.
+        for (code in listOf(204, 400, 401, 403, 404, 413)) { q.add(RlAlert.Type.DONE, emptyMap()); assertTrue(q.result(q.due()!!, code)); assertNull(q.waitMs()) }
+        answer = { RlResponse(404, "{}") }
+        assertEquals(404, try { client.event(b); 0 } catch (e: RlException) { e.code })
+        // Minuteurs dans la même minute : un seul.
+        q.add(RlAlert.Type.TIMER, mapOf("nom" to "Riz")); q.add(RlAlert.Type.TIMER, mapOf("nom" to "Œufs"))
+        assertTrue(q.result(q.due()!!, 204)); assertNull(q.due()); assertNull("rien à garder", kept)
+        // Arrêt de sécurité : gardé après un redémarrage, sans durée inventée.
+        q.add(RlAlert.Type.STOPPED, mapOf("raison" to "Moteur bloqué")); assertFalse(q.result(q.due()!!, 503))
+        clock = 5; wall += 3_600_000
+        val again = queue().apply { load(kept!!) }
+        val stop = again.due()!!
+        assertEquals("Moteur bloqué", stop.body(clock)["raison"]); assertFalse("ilYaS" in stop.body(clock)); assertTrue("quand" in stop.body(clock))
+        assertTrue(again.result(stop, 204)); assertNull(kept)
+        // Robot pas à l'heure : aucune date inventée.
+        wall = 0; again.add(RlAlert.Type.STOPPED, emptyMap()); assertFalse("quand" in again.due()!!.body(clock))
     }
 
     // ---- écriture

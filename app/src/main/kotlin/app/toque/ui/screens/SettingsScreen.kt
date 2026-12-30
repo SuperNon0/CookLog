@@ -127,11 +127,14 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         }, Ui.lp(Ui.MATCH, Ui.u(54)))
         // Mise en veille de l'écran
         display.addView(Aide.avec(c, Ui.label(c, tr("Mise en veille de l'écran"), Ui.TEXT2, 12f),
-            tr("Sans cuisson en cours, l'écran s'éteint après ce délai. Touchez l'écran ou tournez la molette pour le rallumer.")), Ui.lp(t = 14))
+            tr("Sans cuisson en cours, l'écran passe en veille après ce délai : grande horloge le jour, noir de 23 h à 7 h. Touchez l'écran ou tournez la molette pour le rallumer.")), Ui.lp(t = 14))
         val sleepChoices = listOf(0, 2, 5, 10, 30)
         val sleepNow = sleepChoices.indexOf(a.prefs.screenSleepMin).let { if (it < 0) 2 else it }
         display.addView(Ui.segmented(c, sleepChoices.map { m -> null to (if (m == 0) tr("Jamais") else tr("%d min", m)) },
             sleepNow, 44) { i -> a.prefs.screenSleepMin = sleepChoices[i] }, Ui.lp(Ui.WRAP, Ui.WRAP))
+        display.addView(Ui.label(c, tr("Pendant la veille"), Ui.TEXT2, 12f), Ui.lp(t = 16, b = 8))
+        display.addView(Ui.segmented(c, listOf(null to tr("Grande horloge"), null to tr("Écran noir")), if (a.prefs.sleepClock) 0 else 1, 44) { i -> a.prefs.sleepClock = i == 0 },
+            Ui.lp(Ui.WRAP, Ui.WRAP))
         // Anneau de la molette
         display.addView(Ui.label(c, tr("Molette"), Ui.TEXT2, 12f), Ui.lp(t = 24, b = 4))
         display.addView(Aide.avec(c, toggle(tr("Couleurs sur la molette"), a.prefs.knobColours) {

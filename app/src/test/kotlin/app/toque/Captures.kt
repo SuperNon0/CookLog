@@ -345,15 +345,24 @@ class CapturesInterface : Captures() {
             remainingMs = 900_000, totalMs = 1_200_000, elapsedMs = 300_000, jobSpeed = 1, jobTempLevel = 17, speedLevel = 1))
         shot(b, "$theme-12-vapeur-en-cours")
         b.app.machine.preview(ready())
-        // Menu « Plus »
-        b.home()
-        idle()
-        fun plus(v: View): View? = if (v.contentDescription == "Plus" && v.isShown) v
-            else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { plus(g.getChildAt(it)) } }
-        plus(b.window.decorView)!!.performClick()
-        shot(b, "$theme-12-menu-plus")
-        org.junit.Assert.assertTrue(b.overlayShown)
-        b.closeOverlay()
+        // « Recettes » rouvre la dernière source choisie, et reste marquée dans la barre.
+        fun vue(v: View, nom: String): View? = if ((v.contentDescription == nom || (v as? android.widget.TextView)?.text == nom) && v.isShown) v
+            else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { vue(g.getChildAt(it), nom) } }
+        fun toucher(nom: String) {
+            var v = vue(b.window.decorView, nom)
+            while (v != null && !v.isClickable) v = v.parent as? View
+            v!!.performClick()
+            idle()
+        }
+        b.open(app.toque.ui.Section.RECIPES)
+        toucher("Thermomix")
+        org.junit.Assert.assertEquals(app.toque.ui.Section.THERMOMIX, b.current!!.section)
+        shot(b, "$theme-2b-thermomix")
+        toucher("Accueil")
+        toucher("Recettes")
+        org.junit.Assert.assertEquals(app.toque.ui.Section.THERMOMIX, b.current!!.section)
+        toucher("Lidl")
+        org.junit.Assert.assertEquals(app.toque.ui.Section.RECIPES, b.current!!.section)
         b.open(app.toque.ui.Section.SCALE)
         b.app.machine.preview(ready(weight = 180))
         idle(1500)

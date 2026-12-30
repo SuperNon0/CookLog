@@ -352,6 +352,11 @@ class Prefs(context: Context) {
             p.edit().putInt("guidedStep", v).commit()
         }
 
+    /** Source ouverte par « Recettes » (nom de [app.toque.ui.Section]). */
+    var recipeSource: String
+        get() = p.getString("recipeSource", null) ?: "RECIPES"
+        set(v) { p.edit().putString("recipeSource", v).apply() }
+
     /** Multiplicateur des quantités de la recette guidée. */
     var guidedFactor: Double
         get() = p.getFloat("guidedFactor", 1f).toDouble()

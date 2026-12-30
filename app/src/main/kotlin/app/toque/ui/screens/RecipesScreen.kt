@@ -46,7 +46,7 @@ import java.util.concurrent.Executors
 class RecipesScreen(
     a: MainActivity,
     private var focusSearch: Boolean = false,
-    favorites: Boolean = false,
+    private val favorites: Boolean = false,
     private val origin: Origin = Origin.LIDL,
 ) : Screen(a) {
     /** Catalogue Lidl, recettes du site RecipeLog, ou recettes Thermomix converties : un onglet chacun. */
@@ -161,11 +161,21 @@ class RecipesScreen(
         }
         root.addView(bar)
 
+        val filtres = Ui.horizontal(c)
+        if (!favorites) {
+            // Une seule entrée « Recettes » dans le menu : la source se choisit ici, la dernière est retenue.
+            val sources = listOf(Section.RECIPES to "Lidl", Section.RECIPELOG to tr("RecipeLog"), Section.THERMOMIX to tr("Thermomix"))
+            filtres.addView(Ui.segmented(c, sources.map { null to it.second }, sources.indexOfFirst { it.first == section }, height = 42) { i ->
+                a.prefs.recipeSource = sources[i].first.name
+                a.open(sources[i].first)
+            }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 14))
+        }
         val scroller = HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         chips = Ui.horizontal(c)
         chips.setPadding(0, Ui.u(2), 0, Ui.u(2))
         scroller.addView(chips)
-        root.addView(scroller, Ui.lp(t = 12, b = 12))
+        filtres.addView(scroller, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        root.addView(filtres, Ui.lp(t = 12, b = 12))
 
         val body = FrameLayout(c)
         grid = GridView(c).apply {

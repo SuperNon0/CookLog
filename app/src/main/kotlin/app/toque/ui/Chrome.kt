@@ -37,11 +37,14 @@ enum class Section(val icon: Icon.Kind, private val fr: String, private val menu
     SCALE(Icon.Kind.SCALE, trKey("Balance")),
     SETTINGS(Icon.Kind.SLIDERS, trKey("Réglages"));
 
-    /** Rangée sous « Plus » : la barre ne montre que ce qui sert tous les jours. */
-    val dansPlus: Boolean get() = this == THERMOMIX || this == SCALE || this == SETTINGS
+    /** Lidl, RecipeLog et Thermomix partagent l'entrée « Recettes » ; le choix se fait en haut de la page. */
+    val entree: Section get() = if (this == RECIPELOG || this == THERMOMIX) RECIPES else this
 
     val label: String get() = menuKey?.let { I18n.current.texts[it] } ?: tr(fr)
 }
+
+/** Dernière source de recettes choisie : « Recettes » la rouvre. */
+fun Prefs.recipeSection(): Section = Section.values().firstOrNull { it.name == recipeSource } ?: Section.RECIPES
 
 /** Écran de l'appli (vue construite une fois, réutilisée). */
 abstract class Screen(val a: MainActivity) {
@@ -74,7 +77,6 @@ abstract class Screen(val a: MainActivity) {
 /** Barre de navigation, à gauche de tous les écrans. */
 class NavRail(private val a: MainActivity) : LinearLayout(a) {
     private val items = HashMap<Section, LinearLayout>()
-    private val plus: LinearLayout
 
     init {
         orientation = VERTICAL
@@ -94,35 +96,12 @@ class NavRail(private val a: MainActivity) : LinearLayout(a) {
         }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 1))
         addView(logo, Ui.lp(Ui.WRAP, Ui.WRAP, b = 12))
         for (s in Section.values()) {
-            if (s.dansPlus) continue
-            val item = item(s.icon, s.label) { a.open(s) }
+            if (s.entree != s) continue
+            if (s == Section.SETTINGS) addView(View(a), LayoutParams(1, 0, 1f))
+            val item = item(s.icon, s.label) { a.open(if (s == Section.RECIPES) a.prefs.recipeSection() else s) }
             items[s] = item
             addView(item, LayoutParams(Ui.u(74), Ui.u(60)).apply { topMargin = Ui.u(8) })
         }
-        addView(View(a), LayoutParams(1, 0, 1f))
-        plus = item(Icon.Kind.MORE, tr("Plus")) { ouvrirPlus() }
-        addView(plus, LayoutParams(Ui.u(74), Ui.u(60)))
-    }
-
-    /** Le reste de l'appli, en grandes cases. */
-    private fun ouvrirPlus() {
-        val card = Ui.vertical(a)
-        card.background = Ui.feuille()
-        card.setPadding(Ui.u(24), Ui.u(20), Ui.u(24), Ui.u(24))
-        card.addView(Ui.title(a, tr("Plus"), 25f))
-        val row = Ui.horizontal(a)
-        for (s in Section.values().filter { it.dansPlus }) {
-            val v = Ui.vertical(a, Gravity.CENTER)
-            v.background = Ui.pressable(Ui.round(Ui.SURFACE2, Ui.R_CARTE), Ui.R_CARTE)
-            v.addView(Ui.badge(a, s.icon, Ui.ACCENT, Ui.ACCENT_SOFT, 56), LayoutParams(Ui.u(56), Ui.u(56)))
-            v.addView(Ui.text(a, s.label, 17f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER; maxLines = 1 }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 12))
-            v.isClickable = true
-            v.contentDescription = s.label
-            v.tap { a.closeOverlay(); a.open(s) }
-            row.addView(v, LayoutParams(0, Ui.u(140), 1f).apply { if (row.childCount > 0) leftMargin = Ui.u(12) })
-        }
-        card.addView(row, Ui.lp(t = 16))
-        a.showOverlay(card, width = 520)
     }
 
     private fun item(icon: Icon.Kind, label: String, onTap: () -> Unit): LinearLayout {
@@ -136,8 +115,7 @@ class NavRail(private val a: MainActivity) : LinearLayout(a) {
     }
 
     fun select(sel: Section?) {
-        for ((s, v) in items) marquer(v, s == sel)
-        marquer(plus, sel?.dansPlus == true)
+        for ((s, v) in items) marquer(v, s == sel?.entree)
     }
 
     private fun marquer(v: LinearLayout, on: Boolean) {
@@ -206,7 +184,8 @@ class StatusPills(private val a: MainActivity, showClock: Boolean = true) : Line
 
     fun update(s: Snapshot) {
         lid.visibility = if (s.hasSample && s.lidOpen) VISIBLE else GONE
-        if (s.hasSample) {
+        // Bol froid et liaison normale : rien à signaler, rien à l'écran. Un bol chaud se voit toujours.
+        if (s.hasSample && (s.actualTempC >= 40 || s.busy)) {
             temp.visibility = VISIBLE
             Ui.chipText(temp).text = MainActivity.bowlTemperature(a, s)
             val col = if (s.actualTempC >= 40) Ui.tempColor(s.actualTempC) else Ui.TEXT2
@@ -221,6 +200,7 @@ class StatusPills(private val a: MainActivity, showClock: Boolean = true) : Line
             s.link == LinkState.LOST -> tr("Liaison perdue") to Ui.DANGER
             else -> tr("Base absente") to Ui.TEXT3
         }
+        link.visibility = if (s.link == LinkState.READY && !demo && !s.hasFault) GONE else VISIBLE
         Ui.chipText(link).text = label
         dot.background = Ui.round(color, 5f)
     }

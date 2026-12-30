@@ -80,6 +80,9 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
     private lateinit var panel: LinearLayout
     private lateinit var prevBtn: LinearLayout
     private lateinit var nextBtn: LinearLayout
+    private lateinit var left: LinearLayout
+    /** « Peser un ingrédient » d'une étape sans panneau, à côté de « Suivant ». */
+    private lateinit var weighBtn: LinearLayout
     /** Pesée de l'étape (cible donnée par la recette), affichée dans la page. */
     private var weigh: WeighSession? = null
     /** Pesée lancée depuis une quantité repérée dans le texte, dans une fenêtre. */
@@ -96,7 +99,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
         root.addView(segments, Ui.lp(Ui.MATCH, Ui.u(6), b = 16))
 
         val body = Ui.horizontal(c, Gravity.TOP)
-        val left = Ui.vertical(c)
+        left = Ui.vertical(c)
         if (!Scaling.isOne(factor)) left.addView(Ui.chip(c, tr("Quantités ×%s. Durées de la recette à ×1, vérifiez la cuisson", Scaling.label(factor)),
             Icon.Kind.SCALE, Ui.WARN, Ui.WARN_SOFT, 14.5f), Ui.lp(Ui.WRAP, Ui.WRAP, b = 12))
         text = Ui.text(c, "", 29f, Ui.TEXT, Ui.REGULAR).apply { setLineSpacing(0f, 1.2f) }
@@ -117,6 +120,8 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
         prevBtn = Ui.button(c, tr("Précédent"), Ui.Style.GHOST, Icon.Kind.BACK, height = 54, textSize = 17f) { go(index - 1) }
         nav.addView(prevBtn)
         nav.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
+        weighBtn = Ui.button(c, tr("Peser un ingrédient"), Ui.Style.GHOST, Icon.Kind.SCALE, height = 54, textSize = 17f) { chooseWeigh() }
+        nav.addView(weighBtn, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
         nextBtn = Ui.button(c, tr("Suivant"), Ui.Style.SECONDARY, Icon.Kind.CHEVRON, height = 54, textSize = 17f, iconAfter = true) { next() }
         nav.addView(nextBtn)
         root.addView(nav, Ui.lp(t = 12))
@@ -161,6 +166,7 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
         side.removeAllViews()
         (panel.parent as? android.view.ViewGroup)?.removeView(panel)
         weigh = null
+        gestes(false)
         if (n == 0) {
             text.text = tr("Cette recette ne contient pas d'étapes.")
             panel.removeAllViews()
@@ -193,15 +199,28 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
                 side.addView(stack, Ui.flp())
             }
         } else {
-            buildPanel()
-            side.addView(panel, Ui.flp())
+            // Un geste à faire sans le robot : rien à régler, le texte prend toute la place.
+            if (step.machine == null && step.timer == null) gestes(true)
+            else {
+                buildPanel()
+                side.addView(panel, Ui.flp())
+            }
             // Quantités écrites dans l'étape ; sinon (recettes Thermomix) ingrédients cités, avec les
             // grammes de la liste des ingrédients.
             val found = Quantities.find(step.text, recipe.allIngredients).ifEmpty { Quantities.mentioned(step.text, recipe.allIngredients) }
             if (found.isNotEmpty()) bottom.addView(quantityChips(found), Ui.flp(Ui.MATCH, Ui.WRAP))
         }
-        highlightNext(false)
+        highlightNext(side.visibility == View.GONE)
         onSnapshot(a.snapshot)
+    }
+
+    /** Étape sans robot ni minuteur : pas de panneau, texte plus grand, « Suivant » mis en avant. */
+    private fun gestes(oui: Boolean) {
+        side.visibility = if (oui) View.GONE else View.VISIBLE
+        (left.layoutParams as LinearLayout.LayoutParams).rightMargin = if (oui) 0 else Ui.u(20)
+        left.requestLayout()
+        text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.uf(if (oui) 36f else 29f))
+        weighBtn.visibility = if (oui && Quantities.weighable(recipe.allIngredients).isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     /** Ingrédient de la recette dont la quantité en grammes est celle d'une pesée. */

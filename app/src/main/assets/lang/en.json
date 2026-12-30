@@ -912,6 +912,5 @@
   "RecipeLog est en lecture seule pour le moment : rien ne peut y être enregistré.": "RecipeLog is read-only for now: nothing can be saved there.",
   "Recette trop longue pour RecipeLog.": "Recipe too long for RecipeLog.",
   "RecipeLog est en maintenance pour le moment.": "RecipeLog is under maintenance for now.",
-  "Plus": "More",
   "3 s maximum": "3 s maximum"
 }

@@ -87,6 +87,16 @@ abstract class Captures {
     private fun premierLogo(v: View): app.toque.ui.LogoView? = v as? app.toque.ui.LogoView
         ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { premierLogo(g.getChildAt(it)) } }
 
+    protected fun champCarrousel(p: app.toque.ui.screens.ProgramsScreen) =
+        p.javaClass.getDeclaredField("carrousel").apply { isAccessible = true }.get(p) as app.toque.ui.Carrousel
+
+    /** Une seule image, sans avancer le temps : pour voir un mouvement en cours. */
+    protected fun photo(a: MainActivity, name: String) {
+        val bmp = Bitmap.createBitmap(1280, 800, Bitmap.Config.ARGB_8888)
+        a.window.decorView.rootView.draw(Canvas(bmp))
+        FileOutputStream(File(dir, "$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     protected fun ready(weight: Int = 0, temp: Int = 0) = Snapshot(
         link = LinkState.READY, transportName = "Démo", transportUp = true, hasSample = true,
         weightG = weight, scaleStable = true, actualTempC = temp, bowlDetected = true, firmware = 3090,
@@ -330,17 +340,30 @@ class CapturesInterface : Captures() {
 
         b.open(app.toque.ui.Section.PROGRAMS)
         b.app.machine.preview(ready(weight = 320))
-        shot(b, "$theme-12-programmes")
-        val grille = b.current as app.toque.ui.screens.ProgramsScreen
-        org.junit.Assert.assertEquals(13, grille.progs.size)
-        for ((i, nom) in listOf(1 to "vapeur", 6 to "mijoter", 12 to "turbo")) {
-            push(b, app.toque.ui.screens.ProgramScreen(b, grille.progs[i]))
-            shot(b, "$theme-12-$nom")
-            b.back()
-            idle()
-        }
-        // Le bandeau de cuisson ne coupe pas le bouton de la vapeur.
-        push(b, app.toque.ui.screens.ProgramScreen(b, grille.progs[1]))
+        val page = b.current as app.toque.ui.screens.ProgramsScreen
+        val rond = champCarrousel(page)
+        org.junit.Assert.assertEquals(12, page.progs.size)
+        fun cran(n: Int) { page.onKnob(n); idle(900); idle(900) }
+        cran(1)
+        org.junit.Assert.assertEquals(1, rond.index)
+        shot(b, "$theme-12-vapeur")
+        // Pendant le mouvement, un appui sur la molette ne démarre rien.
+        page.onKnob(1)
+        org.junit.Assert.assertTrue(rond.bouge)
+        page.onKnobPress()
+        org.junit.Assert.assertFalse(b.snapshot.busy)
+        // Robolectric joue l'animation d'un coup : on pose la position à mi-chemin pour la photo.
+        rond.javaClass.getDeclaredField("pos").apply { isAccessible = true }.setFloat(rond, 1.4f)
+        photo(b, "$theme-12-passage")
+        idle(900)
+        org.junit.Assert.assertFalse(rond.bouge)
+        cran(4)
+        shot(b, "$theme-12-mijoter")
+        // La liste tourne : avant le premier vient le dernier.
+        cran(-7)
+        org.junit.Assert.assertEquals(11, rond.index)
+        shot(b, "$theme-12-prelaver")
+        cran(2)
         b.app.machine.preview(ready(weight = 842, temp = 70).copy(jobActive = true, jobKind = "STEAM", jobLabel = "Vapeur", jobState = "RUNNING",
             remainingMs = 900_000, totalMs = 1_200_000, elapsedMs = 300_000, jobSpeed = 1, jobTempLevel = 17, speedLevel = 1))
         shot(b, "$theme-12-vapeur-en-cours")
@@ -354,6 +377,14 @@ class CapturesInterface : Captures() {
             v!!.performClick()
             idle()
         }
+        toucher("Turbo")
+        shot(b, "$theme-12-turbo")
+        b.closeOverlay()
+        toucher("Tout voir")
+        shot(b, "$theme-12-tout-voir")
+        toucher("Mijoter")
+        org.junit.Assert.assertSame(page, b.current)
+        org.junit.Assert.assertEquals("Mijoter", page.progs[rond.index].name)
         b.open(app.toque.ui.Section.RECIPES)
         toucher("Thermomix")
         org.junit.Assert.assertEquals(app.toque.ui.Section.THERMOMIX, b.current!!.section)
@@ -422,6 +453,12 @@ class CapturesLogo : Captures() {
         shot(a, "rose-accueil")
         a.open(app.toque.ui.Section.SETTINGS)
         shot(a, "rose-reglages")
+        a.open(app.toque.ui.Section.PROGRAMS)
+        a.current!!.onKnob(4)
+        idle(900)
+        shot(a, "rose-programmes")
+        push(a, app.toque.ui.screens.AllProgramsScreen(a, (a.current as app.toque.ui.screens.ProgramsScreen).progs, 4) {})
+        shot(a, "rose-tout-voir")
     }
 }
 

@@ -595,6 +595,7 @@ class MainActivity : Activity() {
         Anim.page(v, sens)
         topBar.visibility = if (s.showTopBar) View.VISIBLE else View.GONE
         topBar.setTitle(s.title, s.subtitle, stack.size > 1)
+        topBar.setActions(s.actions)
         rail.select(stack.firstOrNull()?.section)
         if (sens >= 0) s.onOpen()
         s.onShow()

@@ -2,10 +2,9 @@ package app.toque.ui.screens
 
 import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import app.toque.R
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.JobKind
@@ -14,26 +13,28 @@ import app.toque.core.machine.Programs
 import app.toque.core.machine.Snapshot
 import app.toque.core.smart.SmartProgram
 import app.toque.ui.Anim
+import app.toque.ui.Carrousel
+import app.toque.ui.DessinView
 import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
-import app.toque.ui.ProgImages
-import app.toque.ui.ProgressLine
+import app.toque.ui.Points
 import app.toque.ui.Screen
 import app.toque.ui.Section
 import app.toque.ui.Ui
 import app.toque.ui.accelerateOnHold
 import app.toque.ui.tap
 
-/** Un programme de la grille et ses réglages, gardés tant que l'appli est ouverte. */
+/** Un programme et ses réglages, gardés tant que l'appli est ouverte. */
 class Programme(
-    val image: Int, val name: String, val text: String,
+    /** Clé de son dessin ([app.toque.ui.ProgDessin]). */
+    val dessin: String, val name: String, val text: String,
     var seconds: Int, val min: Int, val max: Int, val step: Int,
     /** Préchauffage fixe proposé au démarrage (vapeur), en secondes. */
     val preheatSeconds: Int = 0,
     val smart: SmartProgram? = null,
-    /** Fabrique le programme (durée en ms, température) ; null pour le Turbo, qui se tient au doigt. */
-    val make: ((Long, Int) -> JobSpec)?,
+    /** Fabrique le programme (durée en ms, température). */
+    val make: (Long, Int) -> JobSpec,
 ) {
     var celsius = smart?.defaultC ?: 0
     val steam get() = preheatSeconds > 0
@@ -67,238 +68,154 @@ class Programme(
 
         fun all(): List<Programme> {
             val base = listOf(
-                Programme(R.drawable.prog_petrir, JobKind.KNEAD.label, tr("Pâtes à pain, pizza, brioche. Alterne sens inverse et normal à vitesse 4."),
+                Programme("petrir", JobKind.KNEAD.label, tr("Pâtes à pain, pizza, brioche. Alterne sens inverse et normal à vitesse 4."),
                     45, 30, 120, 5) { ms, _ -> Programs.knead(ms) },
-                Programme(R.drawable.prog_vapeur, JobKind.STEAM.label,
+                Programme("vapeur", JobKind.STEAM.label,
                     if (SmartProgram.available) tr("Mettez au moins 500 g d'eau dans le bol. 120 °C, brassage doux à vitesse 1 comme l'appli du Smart.")
                     else tr("Mettez au moins 500 g d'eau dans le bol. 120 °C, la lame reste immobile."),
                     1200, 300, 3600, 60, preheatSeconds = (Programs.STEAM_PREHEAT_MS / 1000L).toInt()) { ms, _ -> Programs.steam(ms) },
-                Programme(R.drawable.prog_rissoler, JobKind.TOAST.label, tr("Dorer oignons, lardons, viandes à 130 °C, avec un brassage doux en sens inverse."),
+                Programme("rissoler", JobKind.TOAST.label, tr("Dorer oignons, lardons, viandes à 130 °C, avec un brassage doux en sens inverse."),
                     420, 180, 840, 30) { ms, _ -> Programs.toast(ms) },
             )
             val smart = if (!SmartProgram.available) emptyList() else SmartProgram.values().map { p ->
-                Programme(image(p), p.label, p.description, p.defaultS, p.minS, p.maxS, p.stepS, smart = p) { ms, c -> p.job(ms, c) }
+                Programme(dessin(p), p.label, p.description, p.defaultS, p.minS, p.maxS, p.stepS, smart = p) { ms, c -> p.job(ms, c) }
             }
-            val turbo = Programme(R.drawable.prog_turbo, tr("Turbo"),
-                tr("Turbo : impulsions à vitesse maximale, sans chauffe, 3 s maximum par appui."), 0, 0, 0, 0, make = null)
-            return base + smart + turbo
+            return base + smart
         }
 
-        private fun image(p: SmartProgram): Int = when (p) {
-            SmartProgram.PUREE -> R.drawable.prog_mixer
-            SmartProgram.SMOOTHIE -> R.drawable.prog_smoothie
-            SmartProgram.KETTLE -> R.drawable.prog_bouilloire
-            SmartProgram.SLOW_COOK -> R.drawable.prog_mijoter
-            SmartProgram.SOUS_VIDE -> R.drawable.prog_sous_vide
-            SmartProgram.FERMENT -> R.drawable.prog_fermenter
-            SmartProgram.RICE -> R.drawable.prog_riz
-            SmartProgram.EGGS -> R.drawable.prog_oeufs
-            SmartProgram.CLEANING -> R.drawable.prog_prelavage
+        private fun dessin(p: SmartProgram): String = when (p) {
+            SmartProgram.PUREE -> "mixer"
+            SmartProgram.SMOOTHIE -> "smoothie"
+            SmartProgram.KETTLE -> "bouilloire"
+            SmartProgram.SLOW_COOK -> "mijoter"
+            SmartProgram.SOUS_VIDE -> "sous-vide"
+            SmartProgram.FERMENT -> "fermenter"
+            SmartProgram.RICE -> "riz"
+            SmartProgram.EGGS -> "oeufs"
+            SmartProgram.CLEANING -> "prelaver"
         }
     }
 }
 
-/** Tous les programmes en images. Toucher une image ouvre ses réglages ; rien ne démarre d'ici. */
+/**
+ * Un programme à la fois : son dessin au milieu, ses réglages et Démarrer dessous. La molette passe d'un programme
+ * à l'autre, un appui démarre celui du milieu. « Tout voir » montre toutes les cartes.
+ */
 class ProgramsScreen(a: MainActivity) : Screen(a) {
     override val title = tr("Programmes")
     override val section = Section.PROGRAMS
 
     val progs = Programme.all()
-    private val cards = ArrayList<LinearLayout>()
-    private val metas = ArrayList<TextView>()
-    private var selected = 0
-    private lateinit var rangees: LinearLayout
-
-    override fun build(): View {
-        val cols = if (progs.size > 8) 5 else 4
-        val list = Ui.vertical(c)
-        list.setPadding(Ui.u(24), Ui.u(2), Ui.u(22), Ui.u(14))
-        var row = Ui.horizontal(c, Gravity.TOP)
-        for ((i, p) in progs.withIndex()) {
-            if (i % cols == 0) {
-                row = Ui.horizontal(c, Gravity.TOP)
-                list.addView(row, Ui.lp(t = if (i == 0) 0 else 12))
-            }
-            row.addView(card(i, p, if (cols == 5) 116 else 130), LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { if (i % cols < cols - 1) rightMargin = Ui.u(12) })
-        }
-        // Rangée incomplète : cases vides pour garder la largeur des cartes.
-        val reste = (cols - progs.size % cols) % cols
-        repeat(reste) { k -> row.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { if (k < reste - 1) rightMargin = Ui.u(12) }) }
-        rangees = list
-        refresh()
-        return Ui.scroll(c, list)
-    }
-
-    private fun card(i: Int, p: Programme, photo: Int): LinearLayout {
-        val card = Ui.vertical(c)
-        card.clipToOutline = true
-        Ui.lift(card)
-        val cadre = FrameLayout(c)
-        cadre.setBackgroundColor(Ui.SURFACE2)
-        val image = ProgImages.vue(c)
-        ProgImages.poser(image, p.image, vignette = true)
-        cadre.addView(image, Ui.flp())
-        card.addView(cadre, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(photo)))
-        val bas = Ui.vertical(c)
-        bas.setPadding(Ui.u(13), Ui.u(7), Ui.u(10), Ui.u(9))
-        bas.addView(Ui.ellipsize(Ui.text(c, p.name, 16.5f, Ui.TEXT, Ui.MEDIUM)))
-        val meta = Ui.ellipsize(Ui.text(c, "", 13.5f, Ui.TEXT2))
-        bas.addView(meta, Ui.lp(t = 1))
-        card.addView(bas)
-        card.isClickable = true
-        card.contentDescription = p.name
-        card.tap { selected = i; ouvrir() }
-        cards += card
-        metas += meta
-        return card
-    }
-
-    private fun ouvrir() {
-        refresh()
-        a.push(ProgramScreen(a, progs[selected]))
-    }
-
-    private fun refresh() {
-        for ((i, p) in progs.withIndex()) {
-            metas[i].text = when {
-                p.make == null -> tr("3 s maximum")
-                p.celsius > 0 -> Programme.duration(p.seconds) + " · " + tr("%d °C", p.celsius)
-                else -> Programme.duration(p.seconds)
-            }
-            // Bord par-dessus l'image : elle le cacherait s'il restait au fond de la carte.
-            cards[i].background = Ui.carte()
-            cards[i].foreground = if (i == selected) Ui.round(0, Ui.R_CARTE, Ui.ACCENT, 2.5f) else null
-        }
-    }
-
-    override fun onOpen() {
-        view // la page est construite à la première ouverture
-        Anim.cascade(rangees)
-    }
-
-    override fun onShow() = refresh()
-
-    override fun onKnob(delta: Int): Boolean {
-        selected = (selected + delta).coerceIn(0, progs.size - 1)
-        refresh()
-        val carte = cards[selected]
-        carte.requestRectangleOnScreen(android.graphics.Rect(0, 0, carte.width, carte.height))
-        return true
-    }
-
-    override fun onKnobPress(): Boolean {
-        ouvrir()
-        return true
-    }
-}
-
-/** Un programme : son image, ce qu'il fait, ses réglages et Démarrer. */
-class ProgramScreen(a: MainActivity, private val p: Programme) : Screen(a) {
-    override val title = p.name
-    override val section = Section.PROGRAMS
-
+    private val p get() = progs[carrousel.index]
+    private lateinit var carrousel: Carrousel
+    private lateinit var points: Points
+    private lateinit var texte: TextView
+    private lateinit var eau: TextView
+    private lateinit var fin: TextView
+    private lateinit var reglages: LinearLayout
     private var duration: TextView? = null
-    private var finish: TextView? = null
     private var temperature: TextView? = null
     private var start: View? = null
     private var turbo: HoldButton? = null
-    private var water: ProgressLine? = null
-    private var waterText: TextView? = null
+
+    override val actions: View by lazy {
+        val row = Ui.horizontal(c)
+        row.addView(Ui.button(c, tr("Tout voir"), Ui.Style.SECONDARY, Icon.Kind.GRID, height = 44, textSize = 16f) { toutVoir() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        row.addView(Ui.button(c, tr("Turbo"), Ui.Style.SECONDARY, Icon.Kind.BOLT, height = 44, textSize = 16f) { ouvrirTurbo() })
+        row
+    }
 
     override fun build(): View {
-        val root = Ui.horizontal(c, Gravity.TOP)
-        root.setPadding(Ui.u(24), Ui.u(2), Ui.u(22), Ui.u(16))
-
-        val gauche = Ui.vertical(c)
-        val cadre = FrameLayout(c)
-        cadre.background = Ui.round(Ui.SURFACE2, Ui.R_FEUILLE)
-        cadre.clipToOutline = true
-        val image = ProgImages.vue(c)
-        ProgImages.poser(image, p.image, vignette = false)
-        cadre.addView(image, Ui.flp())
-        // Avec le bandeau de cuisson, c'est l'image qui rétrécit, jamais la consigne.
-        gauche.addView(cadre, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
-        gauche.addView(Ui.text(c, p.text, 17f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 14))
-        if (p.steam) gauche.addView(eau(), Ui.lp(t = 10))
-        root.addView(gauche, LinearLayout.LayoutParams(0, Ui.MATCH, 1.35f).apply { rightMargin = Ui.u(18) })
-
-        val droite = Ui.vertical(c)
-        droite.background = Ui.carte()
-        droite.setPadding(Ui.u(24), Ui.u(20), Ui.u(24), Ui.u(22))
-        Ui.lift(droite)
-        if (p.make == null) {
-            droite.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
-            droite.addView(Ui.text(c, tr("3 s maximum"), 34f, Ui.TEXT, Ui.CHIFFRE).apply { gravity = Gravity.CENTER })
-            droite.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
-            val b = HoldButton(c, tr("Maintenir pour Turbo"), onDown = {
-                a.machine.turboDown(Accessory.BLADE) { v -> if (!v.ok) a.refusal(v) }
-            }, onUp = { a.machine.turboUp() })
-            turbo = b
-            droite.addView(b, Ui.lp(Ui.MATCH, Ui.u(72)))
-        } else {
-            // La durée seule se place au milieu de la carte.
-            if (p.smart?.heated != true) droite.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
-            duration = reglage(droite, tr("Durée"), Icon.Kind.CLOCK, p.adjustableDuration, 46f, fast = true) { d -> p.bumpDuration(d); refresh() }
-            finish = Ui.text(c, "", 14f, Ui.TEXT2).apply { gravity = Gravity.CENTER }
-            droite.addView(finish, Ui.lp(Ui.MATCH, Ui.WRAP, t = 4))
-            val smart = p.smart
-            if (smart != null && smart.heated) {
-                droite.addView(Ui.divider(c), Ui.lp(Ui.MATCH, Ui.u(1), t = 16, b = 16))
-                temperature = reglage(droite, tr("Température"), Icon.Kind.THERMO, smart.adjustableTemperature, 38f) { d -> p.bumpTemperature(d); refresh() }
-            }
-            droite.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
-            val b = Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66, textSize = 21f) { launch() }
-            start = b
-            droite.addView(b, Ui.lp(t = 12))
-        }
-        root.addView(droite, LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
-        refresh()
+        val root = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
+        root.setPadding(0, 0, 0, Ui.u(18))
+        carrousel = Carrousel(c, progs.map { it.dessin }, progs.map { it.name }) { montrer() }
+        root.addView(carrousel, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        texte = Ui.text(c, "", 15.5f, Ui.TEXT2).apply { gravity = Gravity.CENTER; setPadding(Ui.u(24), 0, Ui.u(24), 0) }
+        root.addView(texte, Ui.lp(t = 2))
+        val infos = Ui.horizontal(c, Gravity.CENTER)
+        eau = Ui.text(c, "", 15.5f, Ui.COOL, Ui.MEDIUM)
+        infos.addView(eau, Ui.lp(Ui.WRAP, Ui.WRAP, r = 14))
+        fin = Ui.text(c, "", 15f, Ui.TEXT3)
+        infos.addView(fin)
+        root.addView(infos, Ui.lp(t = 5))
+        points = Points(c, progs.size)
+        root.addView(points, Ui.lp(Ui.MATCH, Ui.u(10), t = 10))
+        reglages = Ui.horizontal(c, Gravity.CENTER)
+        root.addView(reglages, Ui.lp(Ui.MATCH, Ui.u(62), t = 14))
+        montrer()
         return root
     }
 
-    /** Eau dans le bol : au moins 500 g pour la vapeur. */
-    private fun eau(): View {
-        val w = Ui.vertical(c)
-        w.background = Ui.round(Ui.COOL_SOFT, Ui.R_BOUTON)
-        w.setPadding(Ui.u(14), Ui.u(10), Ui.u(14), Ui.u(12))
-        val t = Ui.text(c, "", 15f, Ui.COOL, Ui.MEDIUM)
-        w.addView(t)
-        val l = ProgressLine(c).apply { color = Ui.COOL; track = Ui.SURFACE }
-        w.addView(l, Ui.lp(Ui.MATCH, Ui.u(8), t = 7))
-        waterText = t
-        water = l
-        return w
+    /** Le programme du milieu a changé : son texte et ses réglages arrivent en fondu. */
+    private fun montrer() {
+        if (!::reglages.isInitialized) return
+        val p = p
+        points.index = carrousel.index
+        texte.text = p.text
+        eau.visibility = if (p.steam) View.VISIBLE else View.GONE
+        reglages.removeAllViews()
+        duration = reglage(tr("Durée"), 156, p.adjustableDuration, fast = true) { d -> p.bumpDuration(d); refresh() }
+        val smart = p.smart
+        temperature = if (smart != null && smart.heated) reglage(tr("Température"), 118, smart.adjustableTemperature) { d -> p.bumpTemperature(d); refresh() } else null
+        val b = Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 60, textSize = 20f) { launch() }
+        reglages.addView(b)
+        start = b
+        for (v in listOf<View>(texte, reglages)) {
+            v.animate().cancel()
+            v.alpha = 0f
+            v.animate().alpha(1f).setStartDelay(0).setDuration(260).setInterpolator(Anim.SORTIE).start()
+        }
+        refresh()
+        onSnapshot(a.snapshot)
     }
 
-    /** Titre, puis « − valeur + » ; sans boutons quand la valeur est fixe. */
-    private fun reglage(dans: LinearLayout, titre: String, icon: Icon.Kind, adjustable: Boolean, taille: Float, fast: Boolean = false, bump: (Int) -> Unit): TextView {
-        val tete = Ui.horizontal(c, Gravity.CENTER)
-        tete.addView(Icon(c, icon, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(17), Ui.u(17)).apply { rightMargin = Ui.u(7) })
-        tete.addView(Ui.label(c, titre))
-        dans.addView(tete, Ui.lp())
-        val ligne = Ui.horizontal(c)
+    /** « − valeur + » ; sans boutons quand la valeur est fixe. */
+    private fun reglage(titre: String, largeur: Int, adjustable: Boolean, fast: Boolean = false, bump: (Int) -> Unit): TextView {
         fun bouton(k: Icon.Kind, d: Int) {
             val b = Ui.button(c, "", Ui.Style.SECONDARY, k, height = 58) { bump(d) }
             b.contentDescription = titre + if (d < 0) " −" else " +"
             if (fast) accelerateOnHold(b) { bump(d) }
-            ligne.addView(b)
+            reglages.addView(b, Ui.lp(Ui.WRAP, Ui.WRAP, r = if (d > 0) 34 else 0))
         }
         if (adjustable) bouton(Icon.Kind.MINUS, -1)
-        val valeur = Ui.text(c, "", taille, Ui.TEXT, Ui.CHIFFRE).apply { gravity = Gravity.CENTER; maxLines = 1 }
-        ligne.addView(valeur, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        val v = Ui.text(c, "", 33f, Ui.TEXT, Ui.CHIFFRE).apply { gravity = Gravity.CENTER; maxLines = 1 }
+        reglages.addView(v, LinearLayout.LayoutParams(Ui.u(largeur), Ui.WRAP).apply { if (!adjustable) rightMargin = Ui.u(14) })
         if (adjustable) bouton(Icon.Kind.PLUS, 1)
-        dans.addView(ligne, Ui.lp(t = 8))
-        return valeur
-    }
-
-    private fun launch() {
-        p.make?.let { a.startJob(it(p.seconds * 1000L, p.celsius)) }
+        return v
     }
 
     private fun refresh() {
         duration?.text = Programme.duration(p.seconds)
         temperature?.text = tr("%d °C", p.celsius)
-        if (p.make != null) finish?.text = p.end()
+        fin.text = p.end()
+    }
+
+    private fun launch() {
+        a.startJob(p.make(p.seconds * 1000L, p.celsius))
+    }
+
+    private fun toutVoir() = a.push(AllProgramsScreen(a, progs, carrousel.index) { i -> carrousel.poser(i); a.back() })
+
+    /** Le Turbo n'est pas un programme : il tourne tant qu'on tient le bouton. */
+    private fun ouvrirTurbo() {
+        val card = Ui.vertical(c)
+        card.background = Ui.feuille()
+        card.setPadding(Ui.u(28), Ui.u(22), Ui.u(28), Ui.u(26))
+        val head = Ui.horizontal(c)
+        head.addView(Ui.badge(c, Icon.Kind.BOLT, Ui.WARN, Ui.WARN_SOFT, 44), LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(14) })
+        head.addView(Ui.title(c, tr("Turbo"), 25f), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        val fermer = Ui.button(c, "", Ui.Style.GHOST, Icon.Kind.CLOSE, height = 44) { a.closeOverlay() }
+        fermer.contentDescription = tr("Fermer")
+        head.addView(fermer)
+        card.addView(head)
+        card.addView(Ui.text(c, tr("Turbo : impulsions à vitesse maximale, sans chauffe, 3 s maximum par appui."), 17f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) }, Ui.lp(t = 14, b = 20))
+        val b = HoldButton(c, tr("Maintenir pour Turbo"), onDown = {
+            a.machine.turboDown(Accessory.BLADE) { v -> if (!v.ok) a.refusal(v) }
+        }, onUp = { a.machine.turboUp() })
+        turbo = b
+        card.addView(b, Ui.lp(Ui.MATCH, Ui.u(84)))
+        onSnapshot(a.snapshot)
+        a.showOverlay(card, 520)
     }
 
     /** L'heure de fin suit l'horloge. */
@@ -316,13 +233,13 @@ class ProgramScreen(a: MainActivity, private val p: Programme) : Screen(a) {
 
     override fun onHide() {
         view.removeCallbacks(clockTick)
-        if (p.make == null && a.snapshot.turboActive) a.machine.turboUp()
+        if (a.snapshot.turboActive) a.machine.turboUp()
+        turbo = null
     }
 
     override fun onSnapshot(s: Snapshot) {
         start?.let { Ui.setButtonEnabled(it, !s.busy) }
-        water?.progress = if (s.hasSample) s.weightG / 500f else 0f
-        waterText?.text = when {
+        eau.text = when {
             !s.hasSample -> tr("Eau : balance non connectée")
             s.weightG >= 500 -> tr("Eau : %d g, c'est assez", s.weightG)
             else -> tr("Eau : %d g sur 500 g minimum", maxOf(0, s.weightG))
@@ -334,13 +251,80 @@ class ProgramScreen(a: MainActivity, private val p: Programme) : Screen(a) {
     }
 
     override fun onKnob(delta: Int): Boolean {
-        p.bumpDuration(delta)
-        refresh()
+        carrousel.tourner(delta)
         return true
     }
 
     override fun onKnobPress(): Boolean {
-        if (p.make != null && !a.snapshot.busy) launch()
+        // Pas pendant le mouvement : on ne démarre que le programme posé au milieu, qu'on a eu le temps de lire.
+        if (!a.snapshot.busy && !carrousel.bouge) launch()
+        return true
+    }
+}
+
+/** « Tout voir » : tous les programmes en cartes d'une seule teinte. Toucher une carte la met au milieu ; rien ne démarre d'ici. */
+class AllProgramsScreen(a: MainActivity, private val progs: List<Programme>, private var selected: Int, private val choisir: (Int) -> Unit) : Screen(a) {
+    override val title = tr("Programmes")
+    override val section = Section.PROGRAMS
+
+    private val cards = ArrayList<LinearLayout>()
+    private lateinit var rangees: ViewGroup
+
+    override fun build(): View {
+        val list = Ui.vertical(c)
+        list.setPadding(Ui.u(24), Ui.u(2), Ui.u(22), Ui.u(14))
+        var row = Ui.horizontal(c, Gravity.TOP)
+        for ((i, p) in progs.withIndex()) {
+            if (i % 4 == 0) {
+                row = Ui.horizontal(c, Gravity.TOP)
+                list.addView(row, Ui.lp(t = if (i == 0) 0 else 13))
+            }
+            row.addView(card(i, p), LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { if (i % 4 < 3) rightMargin = Ui.u(13) })
+        }
+        // Rangée incomplète : cases vides pour garder la largeur des cartes.
+        val reste = (4 - progs.size % 4) % 4
+        repeat(reste) { k -> row.addView(View(c), LinearLayout.LayoutParams(0, 1, 1f).apply { if (k < reste - 1) rightMargin = Ui.u(13) }) }
+        rangees = list
+        marquer()
+        return Ui.scroll(c, list)
+    }
+
+    private fun card(i: Int, p: Programme): LinearLayout {
+        val card = Ui.vertical(c)
+        card.background = Ui.carte()
+        Ui.lift(card)
+        card.addView(DessinView(c, p.dessin), LinearLayout.LayoutParams(Ui.MATCH, Ui.u(122)))
+        val bas = Ui.horizontal(c)
+        bas.setPadding(Ui.u(14), 0, Ui.u(14), 0)
+        bas.addView(Ui.ellipsize(Ui.text(c, p.name, 16.5f, Ui.TEXT, Ui.MEDIUM)), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        bas.addView(Ui.text(c, Programme.duration(p.seconds), 14f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP, l = 8))
+        card.addView(bas, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(37)))
+        card.isClickable = true
+        card.contentDescription = p.name
+        card.tap { choisir(i) }
+        cards += card
+        return card
+    }
+
+    private fun marquer() {
+        for ((i, v) in cards.withIndex()) v.foreground = if (i == selected) Ui.round(0, Ui.R_CARTE, Ui.ACCENT, 2.5f) else null
+    }
+
+    override fun onOpen() {
+        view // la page est construite à la première ouverture
+        Anim.cascade(rangees)
+    }
+
+    override fun onKnob(delta: Int): Boolean {
+        selected = Math.floorMod(selected + delta, progs.size)
+        marquer()
+        val carte = cards[selected]
+        carte.requestRectangleOnScreen(android.graphics.Rect(0, 0, carte.width, carte.height))
+        return true
+    }
+
+    override fun onKnobPress(): Boolean {
+        choisir(selected)
         return true
     }
 }

@@ -57,6 +57,8 @@ abstract class Screen(val a: MainActivity) {
     open val showTopBar: Boolean = true
     /** Une recette guidée affichée attend un geste de la personne : l'anneau de la molette passe au vert. */
     open val cookWaiting: Boolean get() = false
+    /** Boutons propres à la page, dans la barre du haut, avant l'heure. */
+    open val actions: View? get() = null
     val view: View by lazy { build() }
     val c: Context get() = a
 
@@ -212,6 +214,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
     private val titleView = Ui.ellipsize(Ui.title(a, "", 29f))
     private val subtitleView = Ui.label(a, "", Ui.TEXT2, 12.5f)
     val status = StatusPills(a)
+    private val actions = FrameLayout(a)
 
     init {
         orientation = HORIZONTAL
@@ -227,7 +230,14 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         col.addView(titleView)
         col.addView(subtitleView, Ui.lp(t = 1))
         addView(col, LayoutParams(0, Ui.WRAP, 1f))
+        addView(actions, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         addView(status, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
+    }
+
+    fun setActions(v: View?) {
+        actions.removeAllViews()
+        (v?.parent as? FrameLayout)?.removeView(v)
+        if (v != null) actions.addView(v, Ui.flp(Ui.WRAP, Ui.WRAP))
     }
 
     fun setTitle(t: String, subtitle: String, canGoBack: Boolean) {

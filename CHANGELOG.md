@@ -23,7 +23,8 @@
 * **Nouveau style**, celui des sites de Noë : bleu nuit ou crème, cinq couleurs au choix, nouveau logo
   (la cocotte à moustache), qui se dessine pendant les chargements. Les explications s'ouvrent avec
   un bouton « ? ».
-* **Programmes en images** : tous sur une seule page, chacun avec ses réglages.
+* **Programmes dessinés, un à la fois** : la molette passe de l'un à l'autre, « Tout voir » les montre
+  tous. Les dessins suivent la couleur choisie.
 * **Écrans plus légers** : une seule entrée Recettes (Lidl, RecipeLog ou Thermomix en haut de la page),
   température du bol affichée seulement s'il est chaud, étapes sans robot en grand.
 
@@ -44,7 +45,8 @@
   cooking status there. Nothing starts remotely.
 * **New style**, the one of Noë's sites: night blue or cream, five colours to choose from, and a new
   logo that draws itself while loading. Explanations open with a "?" button.
-* **Programs with pictures**: all on one page, each with its own settings.
+* **Illustrated programs, one at a time**: turn the knob to switch, "See all" shows them all. The drawings
+  follow the chosen colour.
 * **Lighter screens**: a single Recipes entry (Lidl, RecipeLog or Thermomix at the top of the page), bowl
   temperature shown only when it is hot, larger text for steps without the robot.
 

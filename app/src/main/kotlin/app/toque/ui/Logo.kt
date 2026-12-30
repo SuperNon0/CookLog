@@ -102,8 +102,8 @@ class LogoDessin(var accent: Ui.Accent = Ui.accent) {
         val CREME = 0xFFFBF7EF.toInt()
         private val COURBE = PathInterpolator(0.45f, 0f, 0.3f, 1f)
 
-        /** Lit un tracé écrit avec M, L, C et Z en majuscules (assez pour ce logo). */
-        private fun tracer(d: String): Path {
+        /** Lit un tracé écrit avec M, L, C et Z en majuscules (assez pour le logo et les dessins des programmes). */
+        internal fun tracer(d: String): Path {
             val p = Path()
             for (m in Regex("([MLCZ])([^MLCZ]*)").findAll(d)) {
                 val n = m.groupValues[2].trim().split(Regex("[ ,]+")).filter { it.isNotEmpty() }.map { it.toFloat() }

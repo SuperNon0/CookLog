@@ -1,6 +1,9 @@
-# Installer Camybrith Cooking sur un Monsieur Cuisine Smart, pas à pas
+# Installer CookLog sur un Monsieur Cuisine Smart, pas à pas
 
-🇬🇧 **[English version](GUIDE.en.md)**
+🇬🇧 [English version](GUIDE.en.md) : celle de Camybrith Cooking, pas encore adaptée à CookLog.
+
+CookLog est une copie de [Camybrith Cooking](https://github.com/Tidusneo/camybrith-cooking), dont vient cette
+méthode. CookLog n'a pas encore tourné sur un vrai robot.
 
 Ce guide part de zéro. Il est écrit pour quelqu'un qui n'a jamais rooté d'appareil Android : lis
 chaque étape en entier avant de la commencer, et ne saute rien. Compte deux à trois heures en tout,
@@ -21,8 +24,9 @@ Les étapes 1 à 6 (le **root**) ne se font qu'une fois. Ensuite, tout se fait p
 5. [Remettre le démarrage d'origine et installer les applis](#5-remettre-le-démarrage-dorigine-et-installer-les-applis)
 6. [Rooter avec Magisk](#6-rooter-avec-magisk)
 7. [Commander le robot par le Wi-Fi (ADB)](#7-commander-le-robot-par-le-wi-fi-adb)
-8. [Installer Camybrith Cooking](#8-installer-camybrith-cooking)
+8. [Installer CookLog](#8-installer-cooklog)
 9. [Premier essai avec le vrai moteur](#9-premier-essai-avec-le-vrai-moteur)
+   et [essai d'arrêt de la chauffe](#essai-darrêt-de-la-chauffe)
 10. [Au quotidien](#10-au-quotidien)
 11. [Mettre à jour](#11-mettre-à-jour)
 12. [Revenir en arrière](#12-revenir-en-arrière)
@@ -83,7 +87,7 @@ erreur, tu t'arrêtes là, sans rien avoir abîmé.
 
 ### Quelques mots de vocabulaire
 
-* **Root** : avoir tous les droits sur le système Android du robot. Camybrith Cooking en a besoin
+* **Root** : avoir tous les droits sur le système Android du robot. CookLog en a besoin
   pour parler directement à la carte du moteur.
 * **Partition** : un morceau de la mémoire du robot (le démarrage « boot », le système « system »,
   le cache « cache »…).
@@ -158,8 +162,8 @@ tourner Ubuntu dans une fenêtre, sans rien changer au PC.
 3. Dans la fenêtre Ubuntu, installe les outils et récupère le projet :
    ```
    sudo apt update && sudo apt install -y git e2fsprogs zip unzip curl python3-pil
-   git clone https://github.com/Tidusneo/camybrith-cooking ~/camybrith-cooking
-   cd ~/camybrith-cooking
+   git clone https://github.com/SuperNon0/CookLog ~/cooklog
+   cd ~/cooklog
    ```
 
 Dans Ubuntu, ton disque Windows est sous `/mnt/c` : `C:\MCS` s'appelle `/mnt/c/MCS`.
@@ -224,11 +228,23 @@ lignes de la même façon (Type **Hex**, Region **EMMC_USER**) :
 | `system.img` | 0x22000000 | 0x80000000 | 2 147 483 648 |
 
 `emmc_debut.bin` est la copie d'un bloc de tout le début de la mémoire, jusqu'au cache compris :
-table des partitions, réglages propres à ton robot, système. C'est ce qui permettrait de le
-réparer. Les deux autres fichiers servent pendant la procédure.
+table des partitions, réglages propres à ton robot, système. Remettre `boot` seul, ou `boot` et
+`system`, a déjà réparé des Smart. Remettre ce bloc entier n'a jamais été raconté : ne le tente pas
+seul. Les deux autres fichiers servent pendant la procédure.
 
 Robot éteint : **Read Back**, puis allume le robot. Compte une dizaine de minutes, ne touche à rien
-avant la fenêtre verte. Vérifie ensuite les trois tailles, puis **copie tout le dossier
+avant la fenêtre verte. Vérifie ensuite les trois tailles, puis compare les fichiers entre eux dans
+**Ubuntu** (une bonne taille ne prouve pas une bonne lecture) :
+
+```
+cd /mnt/c/MCS/sauvegarde
+cmp -i 30932992:0   -n 16777216   emmc_debut.bin boot.img   && echo "boot OK"
+cmp -i 2717908992:0 -n 314572800  emmc_debut.bin cache.img  && echo "cache OK"
+cmp -i 570425344:0  -n 2147483648 emmc_debut.bin system.img && echo "system OK"
+```
+
+Les trois « OK » doivent s'afficher. Sinon, refais les lectures sans rallumer le robot normalement
+entre deux, et n'écris rien sur le robot en attendant. Enfin, **copie tout le dossier
 `C:\MCS\sauvegarde` sur un autre support** (clé USB, disque externe, autre ordinateur).
 
 
@@ -240,7 +256,7 @@ dans une copie de sa partition cache, qu'on réécrira ensuite. Ta sauvegarde n'
 Dans la fenêtre **Ubuntu** :
 
 ```
-cd ~/camybrith-cooking
+cd ~/cooklog
 bash outils/preparer_cache.sh /mnt/c/MCS/sauvegarde /mnt/c/MCS/apk
 ```
 
@@ -351,7 +367,8 @@ dans le gestionnaire, accepte de la réinstaller, puis appuie sur **Ouvrir**. Un
 
 1. Ouvre **Magisk**. S'il propose une mise à jour de l'appli, refuse.
 2. Sur la ligne Magisk, appuie sur **Installer**.
-3. Laisse **Conserver AVB 2.0/dm-verity** activé (vert).
+3. **Vérifie que « Conserver AVB 2.0/dm-verity » est activé (vert).** Sans lui, le robot redémarre en
+   boucle (déjà arrivé sur cette version). Prends l'écran en photo avant de continuer.
 4. Appuie sur **Patch firmware / image** (la ligne avec la petite flèche).
 5. Le sélecteur de fichiers cache la mémoire interne : touche **⋮** en haut à droite,
    **Afficher la mémoire interne**, puis choisis l'appareil dans la colonne de gauche et prends
@@ -424,7 +441,7 @@ n'arrive pas à s'afficher par-dessus l'appli Monsieur Cuisine. Si elle s'affich
 toi, vérifie que l'empreinte est bien celle de ta clé, puis accepte.
 
 ```
-cd ~/camybrith-cooking
+cd ~/cooklog
 ~/platform-tools/adb start-server
 bash outils/module_adb.sh
 cp modules/adb-wifi-ma-cle.zip /mnt/c/MCS/
@@ -464,16 +481,25 @@ délicate est terminée.
 > statique »). Sinon, son adresse peut changer et il faudra la redonner aux scripts.
 
 
-## 8. Installer Camybrith Cooking
+## 8. Installer CookLog
 
 Toujours dans le dossier du projet :
 
 ```
-cd ~/camybrith-cooking
+cd ~/cooklog
 git pull
 bash outils/telecharger.sh
 bash outils/installer.sh
 ```
+
+Tant qu'aucune version signée n'est publiée, `telecharger.sh` ne trouve rien : fabrique et signe les
+applis toi-même, voir [SIGNATURE.md](SIGNATURE.md), puis lance seulement `installer.sh`.
+
+> **Commencer par Camybrith Cooking (facultatif).** Pour essayer d'abord le moteur et la chauffe avec
+> la version d'origine 1.6.0, qui a déjà servi sur un vrai robot :
+> `bash outils/telecharger.sh camybrith` puis `bash outils/installer.sh camybrith`. Refuse les mises à
+> jour qu'elle propose. Pour passer ensuite à CookLog, fais **Réglages, Machine, « Revenir à l'appli
+> d'origine »**, puis désinstalle les deux applis (étape 12, point 3) : la signature n'est pas la même.
 
 * `telecharger.sh` récupère la dernière version publiée : le **pilote moteur**, l'interface
   **rapide** et **prudente** (dans `apk/`), et l'**animation de démarrage** (dans `modules/`).
@@ -489,9 +515,9 @@ bash outils/animation.sh installer
 ~/platform-tools/adb -s 192.168.1.42:5555 reboot
 ```
 
-Au redémarrage, tu vois l'animation Camybrith Cooking, puis l'appli s'ouvre toute seule. Si
-Android te demande quelle appli utiliser comme écran d'accueil (Monsieur Cuisine ou Camybrith
-Cooking), choisis **Camybrith Cooking**, puis **Toujours**.
+Au redémarrage, tu vois l'animation CookLog, puis l'appli s'ouvre toute seule. Si
+Android te demande quelle appli utiliser comme écran d'accueil (Monsieur Cuisine ou CookLog), choisis
+**CookLog**, puis **Toujours**.
 L'appli Monsieur Cuisine d'origine reste installée, intacte.
 
 Si l'appli fait des choses étranges (écran figé, plantage au bout de quelques secondes) : installe
@@ -501,7 +527,7 @@ la version prudente, plus lente mais à l'abri du problème de compilation de ce
 
 ## 9. Premier essai avec le vrai moteur
 
-À l'installation, Camybrith Cooking démarre en mode **Démo** : le moteur est simulé, rien ne tourne.
+À l'installation, CookLog démarre en mode **Démo** : le moteur est simulé, rien ne tourne.
 On passe au vrai moteur prudemment, **une main sur l'interrupteur du robot**.
 
 1. Dans l'appli : **Réglages**, rubrique **Machine**, choisis **Machine réelle**, puis
@@ -518,15 +544,63 @@ Si l'un de ces essais ne se passe pas comme décrit, coupe le robot à l'interru
 **Démo**, et ouvre un ticket (onglet **Issues** du projet) en décrivant ce que tu as vu.
 
 
+### Essai d'arrêt de la chauffe
+
+**À faire avant toute cuisson longue, et avant de laisser le robot chauffer sans toi.** La question : si
+l'appli ou Android plante, la base coupe-t-elle la chauffe toute seule ? On sait qu'elle arrête le
+moteur en 4 secondes environ. Pour la chauffe, aucun essai connu. Cet essai n'a lui-même jamais été fait
+sur un robot.
+
+Le script `outils/essai_chauffe.sh` fige le pilote moteur puis arrête Android : plus rien ne parle à la
+base. Il ne modifie rien. **L'arrêt sûr est toujours l'interrupteur du robot**, même si les commandes ne
+passent plus.
+
+Il te faut 500 ml d'eau froide, un thermomètre de cuisine à sonde et une montre. Un wattmètre de prise
+est encore mieux : il montre tout de suite si la résistance chauffe. Prends-en un prévu pour la puissance
+écrite sous le robot. Garde le **couvercle fermé** du début à la fin : l'ouvrir coupe la chauffe et
+fausserait l'essai.
+
+**A. Répétition à froid**
+1. Cuisson manuelle sans chauffe, vitesse 1, 5 minutes. Démarre.
+2. Sur l'ordinateur : `bash outils/essai_chauffe.sh`, puis tape `COUPER`.
+3. L'écran s'éteint ou se fige, et le moteur s'arrête en 4 secondes environ. S'il tourne encore après
+   10 secondes, coupe à l'interrupteur et ne fais pas la suite.
+4. Éteins, attends 10 secondes, rallume. Si CookLog propose de reprendre la cuisson, refuse.
+
+**B. Essai en chauffe**
+1. Même eau froide, cuisson manuelle, **100 °C**, vitesse 1, 10 minutes. Avec un wattmètre, note la
+   puissance avant de démarrer, puis pendant la chauffe.
+2. Quand l'écran affiche **40 °C**, lance `bash outils/essai_chauffe.sh` et tape `COUPER`.
+3. Attends l'arrêt du moteur (sinon, interrupteur). Passe alors la sonde par l'ouverture du couvercle,
+   sans toucher la lame ni le fond.
+4. Note la température tout de suite, puis après 1, 2 et 3 minutes. **Éteins à 3 minutes au plus tard.**
+
+| Résultat | Ce que tu vois |
+|---|---|
+| **Réussi** | Moins de 5 °C de plus la première minute, puis plus de hausse. Wattmètre : retour au niveau d'avant la cuisson. |
+| **Raté** | 10 °C de plus en une minute, ou l'eau monte encore entre 1 et 3 minutes, ou le wattmètre reste haut. **Éteins tout de suite.** |
+| **Douteux** | Tout le reste, ou l'écran s'est rallumé pendant l'essai. Compte-le comme raté et recommence. |
+
+Repère : en chauffe, 500 ml gagnent environ 17 °C par minute. Les seuils de 5 et 10 °C sont une
+estimation, car le bol chaud continue de tiédir l'eau un moment.
+
+**C. Recommencer B** avec Mijoter à 95 °C (« Garder au chaud » s'en sert aussi) puis Sous-vide à 85 °C :
+la base reçoit une autre fonction, le résultat pourrait changer.
+
+Si un seul essai est raté : jamais de chauffe sans être devant le robot, et n'utilise ni Mijoter,
+Sous-vide et Fermenter, ni « Garder au chaud ». Même réussi, l'essai ne protège pas d'une panne de la
+carte elle-même.
+
+
 ## 10. Au quotidien
 
 * **Les recettes Lidl** : **Réglages**, **Recettes Lidl**, **Synchroniser**. Elles se mettent
   ensuite à jour chaque nuit (réglable).
 * **La barre de navigation** en bas de l'écran peut être cachée :
   `bash outils/barre.sh cacher` (et `bash outils/barre.sh remettre`). Sans elle, un **appui long
-  sur l'heure** dans Camybrith Cooking ouvre Retour, Accueil et Applis récentes.
+  sur l'heure** dans CookLog ouvre Retour, Accueil et Applis récentes.
 * **Revenir à l'appli d'origine** : **Réglages**, **Machine**, « Revenir à l'appli d'origine ».
-  Camybrith Cooking rend le moteur et passe en Démo.
+  CookLog rend le moteur et passe en Démo.
 * **Tes propres recettes** écrites pour un Thermomix : le format du fichier et la façon de les
   envoyer sont expliqués dans [RECETTES.md](RECETTES.md). Les réglages convertis pour le Smart
   sont signalés « à vérifier » : relis-les avant de lancer.
@@ -543,7 +617,7 @@ l'interface, les installe et redémarre (environ une minute, jamais pendant une 
 **Depuis l'ordinateur** (si le robot n'a pas Internet, ou en dépannage) :
 
 ```
-cd ~/camybrith-cooking
+cd ~/cooklog
 git pull
 bash outils/telecharger.sh
 bash outils/installer.sh
@@ -558,7 +632,7 @@ Du plus léger au plus complet :
 
 1. **Juste utiliser l'appli d'origine** : Réglages, Machine, « Revenir à l'appli d'origine ».
 2. **Retirer l'animation** : `bash outils/animation.sh retirer`, puis redémarre.
-3. **Désinstaller Camybrith Cooking** (après le point 1) :
+3. **Désinstaller CookLog** (après le point 1) :
    ```
    ~/platform-tools/adb -s 192.168.1.42:5555 uninstall app.toque
    ~/platform-tools/adb -s 192.168.1.42:5555 uninstall app.toque.pilote
@@ -602,7 +676,7 @@ retirer les autres.
 puis son adresse : si elle a changé, supprime `outils/robot.conf` et relance.
 
 **L'appli dit « accès root refusé » en passant en Machine réelle.** Dans Magisk, onglet
-Superutilisateur, active « Camybrith Cooking » et « Camybrith Cooking : pilote moteur ».
+Superutilisateur, active « CookLog » et « CookLog : pilote moteur ».
 
 **L'appli plante ou se fige au bout de quelques secondes.** Relance `bash outils/installer.sh`
 (il recompile), ou passe à la version prudente : `bash outils/installer.sh prudente`.
@@ -617,5 +691,5 @@ l'interface (`adb uninstall app.toque`, tes réglages seront perdus) puis `bash 
   fichiers scatter et TWRP d'[ihrapsa](https://github.com/EliasKotlyar/Monsieur-Cuisine-Connect-Hack/issues/38#issuecomment-1605329093),
   et toute la discussion [n° 38](https://github.com/EliasKotlyar/Monsieur-Cuisine-Connect-Hack/issues/38).
 * [Magisk](https://github.com/topjohnwu/Magisk) par topjohnwu.
-* [Toque](https://github.com/Wuki60/MrCuisineVibeConnect) par Wuki60, dont Camybrith Cooking est
+* [Toque](https://github.com/Wuki60/MrCuisineVibeConnect) par Wuki60, dont Camybrith Cooking, base de CookLog, est
   l'adaptation au Smart.

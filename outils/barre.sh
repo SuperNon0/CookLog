@@ -6,7 +6,7 @@
 #   bash outils/barre.sh cacher     → la barre disparaît tout de suite
 #   bash outils/barre.sh remettre   → elle revient
 #
-# Sans la barre : dans Camybrith Cooking, un appui long sur l'heure ouvre Retour, Accueil et Applis récentes.
+# Sans la barre : dans CookLog, un appui long sur l'heure ouvre Retour, Accueil et Applis récentes.
 set -u
 . "$(dirname "$0")/commun.sh"
 connecter

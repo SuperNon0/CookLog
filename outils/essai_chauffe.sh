@@ -15,7 +15,8 @@ set -u
 . "$(dirname "$0")/commun.sh"
 R=/data/local/tmp/cooklog_essai.sh
 T=/data/local/tmp/cooklog_essai.txt
-su_robot() { timeout "$1" $A shell "su -c '$2'" 2>&1 | tr -d '\r'; }
+# timeout ne sait pas lancer la fonction « robot » de commun.sh : l'entrée est coupée ici aussi.
+su_robot() { timeout "$1" "$ADB" -s "$IP:5555" shell "su -c '$2'" </dev/null 2>&1 | tr -d '\r'; }
 
 lire() {
   local trace
@@ -36,6 +37,8 @@ lire() {
       if (mauvais != "") { printf "%s tournait encore ou est reparti %d s après la coupure : essai DOUTEUX, à refaire.\n", mauvais, quand; exit 1 }
       if (trou || fin - f < 60) { printf "Trace trop courte ou incomplète (%d s) : essai DOUTEUX, à refaire.\n", fin - f; exit 1 }
       printf "Coupure VALABLE : pendant %d s, ni CookLog, ni son pilote, ni Android ne parlaient à la base.\n", fin - f
+      printf "Seules les mesures prises dans ces %d s après la coupure comptent.\n", fin - f
+      if (fin - f < 180) print "Moins de 3 minutes : la mesure de 3 minutes ne compte pas. Suffisant à froid, trop court en chauffe."
       print "Le résultat (réussi ou raté) dépend de tes mesures : tableau du guide, étape 9."
     }'
 }
@@ -71,6 +74,6 @@ esac
 echo
 echo "COUPÉ à $HEURE. L'écran du robot s'éteint ou se fige : c'est voulu."
 echo "Moteur encore en marche 10 secondes après $HEURE : éteins à l'interrupteur."
-echo "Mesure couvercle fermé, sans dépasser 3 minutes, puis éteins à l'interrupteur."
+echo "Mesure couvercle fermé, jusqu'à 3 minutes. Éteins à l'interrupteur 10 secondes après la dernière mesure."
 echo "Attends 10 secondes, rallume, refuse toute reprise de cuisson, puis lance :"
 echo "  bash outils/essai_chauffe.sh lire"

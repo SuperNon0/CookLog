@@ -581,16 +581,17 @@ Garde le **couvercle fermé** du début à la fin : l'ouvrir coupe la chauffe et
 3. Quand l'écran affiche **40 °C**, tape `COUPER`. Même règle : sans « COUPÉ à », pas de mesure.
 4. Compare l'arrêt du moteur à l'heure affichée. Avec Mijoter et Sous-vide, le moteur s'arrête aussi tout seul
    par moments : son arrêt n'y prouve rien, seule l'heure et la trace comptent.
-5. Moteur arrêté, note la puissance et la température tout de suite, puis après 1, 2 et 3 minutes. **Éteins à
-   3 minutes au plus tard.**
+5. Moteur arrêté, note la puissance et la température tout de suite, puis après 1, 2 et 3 minutes. **Éteins
+   10 secondes après la dernière mesure, pas plus tard**, et tout de suite si la chauffe continue.
 6. Attends 10 secondes, rallume, refuse la reprise, puis `bash outils/essai_chauffe.sh lire`. S'il n'écrit pas
-   « Coupure VALABLE », l'essai est **douteux**, quelles que soient tes mesures.
+   « Coupure VALABLE », l'essai est **douteux**, quelles que soient tes mesures. Il affiche aussi la durée de la
+   trace : seules les mesures prises pendant cette durée comptent.
 
 | Résultat | Ce que tu vois |
 |---|---|
-| **Réussi** | Trace valable, et wattmètre revenu au niveau d'avant la cuisson jusqu'à la fin. |
+| **Réussi** | Trace valable d'au moins 180 secondes, et wattmètre revenu au niveau d'avant la cuisson jusqu'à la fin. |
 | **Raté** | Le wattmètre reste haut ou remonte, ou l'eau prend 10 °C en une minute, ou elle monte encore entre 1 et 3 minutes. **Éteins tout de suite.** |
-| **Douteux** | Tout le reste : pas de trace valable, écran rallumé pendant l'essai, ou sonde seule même si l'eau ne monte presque plus. Compte-le comme raté. |
+| **Douteux** | Tout le reste : pas de trace valable, trace de moins de 180 secondes, écran rallumé pendant l'essai, ou sonde seule même si l'eau ne monte presque plus. Compte-le comme raté. |
 
 Repère : en chauffe, 500 ml gagnent environ 17 °C par minute. Le seuil de 10 °C est une
 estimation, car le bol chaud continue de tiédir l'eau un moment.

@@ -37,23 +37,32 @@ Choisis un mot de passe long. Rien ne s'affiche quand tu le tapes, c'est normal.
 `cd ~/cle-cooklog && explorer.exe .`, puis copie `cooklog.p12` dessus. Recommence sur un second support,
 rangé ailleurs. Mets le mot de passe dans ton gestionnaire de mots de passe, pas avec la clé.
 
-Vérifie chaque copie avant de t'y fier. Dans Ubuntu, avec le fichier de la clé USB recopié dans
-`C:\MCS\verif` :
+Vérifie chaque copie avant de t'y fier. Recopie le fichier de la clé USB dans `C:\MCS\verif`, puis dans
+Ubuntu :
 
 ```
 cmp /mnt/c/MCS/verif/cooklog.p12 ~/cle-cooklog/cooklog.p12 && echo "copie OK"
+keytool -list -keystore /mnt/c/MCS/verif/cooklog.p12
 rm /mnt/c/MCS/verif/cooklog.p12
 ```
+
+À la deuxième commande, **reprends le mot de passe dans ton gestionnaire**, pas de mémoire. Elle doit
+afficher une ligne `cooklog, … PrivateKeyEntry` : c'est la preuve que la copie et le mot de passe gardé vont
+ensemble. Sinon, refais la clé maintenant, avant toute installation.
 
 ## 3. Fabriquer et signer (à chaque version)
 
 ```
 cd ~/cooklog
-git fetch && git checkout VERSION      # la version ou le commit annoncé pour l'installation
+git fetch
+git checkout COMMIT
 export ANDROID_HOME=~/android-sdk
 ./gradlew :core:test :pilote:assembleRelease :app:assembleRelease
 bash outils/signer.sh ~/cle-cooklog/cooklog.p12
 ```
+
+Remplace `COMMIT` par l'identifiant de 40 caractères donné avec le tutoriel. « HEAD detached » ou « HEAD est
+maintenant sur… » est normal. N'utilise pas `git pull` ensuite.
 
 Gradle signe d'abord avec la clé publique, puis `signer.sh` **remplace** cette signature par la tienne. Il
 s'arrête si les deux applis n'ont pas la même clé ou si l'une garde la clé publique. Il doit finir par
@@ -68,7 +77,8 @@ Interface de secours, plus lente (à faire aussi avant la première installation
 bash outils/signer.sh ~/cle-cooklog/cooklog.p12
 ```
 
-Les fichiers signés sont dans `apk/`. Installe-les avec `bash outils/installer.sh` (guide, étape 8).
+Les fichiers signés sont dans `apk/`, rapide et prudente, avec leur liste `SHA256SUMS`. Si la signature
+échoue (mauvais mot de passe par exemple), les fichiers déjà signés restent en place. Installe-les avec `bash outils/installer.sh` (guide, étape 8).
 
 ## À savoir
 

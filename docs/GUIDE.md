@@ -164,7 +164,10 @@ tourner Ubuntu dans une fenêtre, sans rien changer au PC.
    sudo apt update && sudo apt install -y git e2fsprogs zip unzip curl python3-pil
    git clone https://github.com/SuperNon0/CookLog ~/cooklog
    cd ~/cooklog
+   git checkout COMMIT
    ```
+   Remplace `COMMIT` par l'identifiant de 40 caractères donné avec le tutoriel : c'est la version
+   exacte à installer, avec ses scripts. Git parle alors de « HEAD detached », c'est normal.
 
 Dans Ubuntu, ton disque Windows est sous `/mnt/c` : `C:\MCS` s'appelle `/mnt/c/MCS`.
 
@@ -483,26 +486,24 @@ délicate est terminée.
 
 ## 8. Installer CookLog
 
-Toujours dans le dossier du projet :
+1. Fabrique et signe les deux applis avec ta clé : [SIGNATURE.md](SIGNATURE.md).
+2. Vérifie que **rien ne tourne ni ne chauffe** sur le robot, puis :
 
 ```
 cd ~/cooklog
-git pull
-bash outils/telecharger.sh
 bash outils/installer.sh
 ```
 
-Tant qu'aucune version signée n'est publiée, `telecharger.sh` ne trouve rien : fabrique et signe les
-applis toi-même, voir [SIGNATURE.md](SIGNATURE.md), puis lance seulement `installer.sh`.
+Le script n'installe que des fichiers signés chez toi et listés dans `apk/SHA256SUMS`. Il refuse la clé
+publique, et te demande de taper `ARRET` après avoir regardé le robot.
 
 > **Commencer par Camybrith Cooking (facultatif).** Pour essayer d'abord le moteur et la chauffe avec
-> la version d'origine 1.6.0, qui a déjà servi sur un vrai robot :
+> la version d'origine 1.6.0, qui a déjà servi sur un vrai robot (les fichiers téléchargés sont comparés à
+> ceux attendus) :
 > `bash outils/telecharger.sh camybrith` puis `bash outils/installer.sh camybrith`. Refuse les mises à
 > jour qu'elle propose. Pour passer ensuite à CookLog, fais **Réglages, Machine, « Revenir à l'appli
 > d'origine »**, puis désinstalle les deux applis (étape 12, point 3) : la signature n'est pas la même.
 
-* `telecharger.sh` récupère la dernière version publiée : le **pilote moteur**, l'interface
-  **rapide** et **prudente** (dans `apk/`), et l'**animation de démarrage** (dans `modules/`).
 * `installer.sh` te demande la première fois l'adresse IP du robot (elle est gardée dans
   `outils/robot.conf`), installe le pilote, lui accorde le root, installe l'interface, lui accorde
   le root, la fait **compiler par Android** (une à deux minutes, n'ouvre pas l'appli pendant ce
@@ -552,36 +553,45 @@ moteur en 4 secondes environ. Pour la chauffe, aucun essai connu. Cet essai n'a 
 sur un robot.
 
 Le script `outils/essai_chauffe.sh` fige le pilote moteur puis arrête Android : plus rien ne parle à la
-base. Il ne modifie rien. **L'arrêt sûr est toujours l'interrupteur du robot**, même si les commandes ne
-passent plus.
+base. Il ne change aucun réglage. Le robot note lui-même chaque seconde ce qui tourne encore, même si le Wi-Fi
+tombe : on relit cette trace après l'avoir rallumé. **L'arrêt sûr est toujours l'interrupteur**, même si les
+commandes ne passent plus.
 
-Il te faut 500 ml d'eau froide, un thermomètre de cuisine à sonde et une montre. Un wattmètre de prise
-est encore mieux : il montre tout de suite si la résistance chauffe. Prends-en un prévu pour la puissance
-écrite sous le robot. Garde le **couvercle fermé** du début à la fin : l'ouvrir coupe la chauffe et
-fausserait l'essai.
+Il te faut 500 ml d'eau froide, une montre et, **fortement conseillé, un wattmètre de prise** prévu pour la
+puissance écrite sous le robot. C'est le seul qui réponde clairement : il montre si la résistance chauffe.
+Sans lui, il faut une sonde de cuisine, et la réponse est moins sûre : moteur arrêté, l'eau n'est plus mélangée.
+Garde le **couvercle fermé** du début à la fin : l'ouvrir coupe la chauffe et fausserait l'essai.
 
 **A. Répétition à froid**
-1. Cuisson manuelle sans chauffe, vitesse 1, 5 minutes. Démarre.
-2. Sur l'ordinateur : `bash outils/essai_chauffe.sh`, puis tape `COUPER`.
-3. L'écran s'éteint ou se fige, et le moteur s'arrête en 4 secondes environ. S'il tourne encore après
-   10 secondes, coupe à l'interrupteur et ne fais pas la suite.
-4. Éteins, attends 10 secondes, rallume. Si CookLog propose de reprendre la cuisson, refuse.
+1. Sur l'ordinateur, **avant de démarrer** : `bash outils/essai_chauffe.sh`. Il se prépare puis attend.
+2. Sur le robot : cuisson manuelle sans chauffe, vitesse 1, 5 minutes. Démarre.
+3. Tape `COUPER`. Le script doit écrire « COUPÉ à » et l'heure. S'il écrit « PAS DE CONFIRMATION », rien n'est
+   prouvé : arrête la cuisson et ne mesure rien.
+4. Le moteur s'arrête environ 4 secondes après **cette heure**. S'il tourne encore après 10 secondes, éteins à
+   l'interrupteur et ne fais pas la suite.
+5. Attends 1 minute et demie, éteins, attends 10 secondes, rallume. Si CookLog propose de reprendre, refuse.
+6. Lance `bash outils/essai_chauffe.sh lire`. Il doit écrire « Coupure VALABLE ».
 
 **B. Essai en chauffe**
-1. Même eau froide, cuisson manuelle, **100 °C**, vitesse 1, 10 minutes. Avec un wattmètre, note la
-   puissance avant de démarrer, puis pendant la chauffe.
-2. Quand l'écran affiche **40 °C**, lance `bash outils/essai_chauffe.sh` et tape `COUPER`.
-3. Attends l'arrêt du moteur (sinon, interrupteur). Passe alors la sonde par l'ouverture du couvercle,
-   sans toucher la lame ni le fond.
-4. Note la température tout de suite, puis après 1, 2 et 3 minutes. **Éteins à 3 minutes au plus tard.**
+1. Note la puissance du wattmètre, robot allumé sans cuisson. Si tu as une sonde, choisis un endroit et une
+   profondeur, par l'ouverture du couvercle, sans toucher la lame ni le fond : **toujours les mêmes**.
+2. Lance `bash outils/essai_chauffe.sh`, puis seulement après, sur le robot : eau froide, cuisson manuelle,
+   **100 °C**, vitesse 1, 10 minutes. Note la puissance pendant la chauffe.
+3. Quand l'écran affiche **40 °C**, tape `COUPER`. Même règle : sans « COUPÉ à », pas de mesure.
+4. Compare l'arrêt du moteur à l'heure affichée. Avec Mijoter et Sous-vide, le moteur s'arrête aussi tout seul
+   par moments : son arrêt n'y prouve rien, seule l'heure et la trace comptent.
+5. Moteur arrêté, note la puissance et la température tout de suite, puis après 1, 2 et 3 minutes. **Éteins à
+   3 minutes au plus tard.**
+6. Attends 10 secondes, rallume, refuse la reprise, puis `bash outils/essai_chauffe.sh lire`. S'il n'écrit pas
+   « Coupure VALABLE », l'essai est **douteux**, quelles que soient tes mesures.
 
 | Résultat | Ce que tu vois |
 |---|---|
-| **Réussi** | Moins de 5 °C de plus la première minute, puis plus de hausse. Wattmètre : retour au niveau d'avant la cuisson. |
-| **Raté** | 10 °C de plus en une minute, ou l'eau monte encore entre 1 et 3 minutes, ou le wattmètre reste haut. **Éteins tout de suite.** |
-| **Douteux** | Tout le reste, ou l'écran s'est rallumé pendant l'essai. Compte-le comme raté et recommence. |
+| **Réussi** | Trace valable, et wattmètre revenu au niveau d'avant la cuisson jusqu'à la fin. |
+| **Raté** | Le wattmètre reste haut ou remonte, ou l'eau prend 10 °C en une minute, ou elle monte encore entre 1 et 3 minutes. **Éteins tout de suite.** |
+| **Douteux** | Tout le reste : pas de trace valable, écran rallumé pendant l'essai, ou sonde seule même si l'eau ne monte presque plus. Compte-le comme raté. |
 
-Repère : en chauffe, 500 ml gagnent environ 17 °C par minute. Les seuils de 5 et 10 °C sont une
+Repère : en chauffe, 500 ml gagnent environ 17 °C par minute. Le seuil de 10 °C est une
 estimation, car le bol chaud continue de tiédir l'eau un moment.
 
 **C. Recommencer B** avec Mijoter à 95 °C (« Garder au chaud » s'en sert aussi) puis Sous-vide à 85 °C :
@@ -618,10 +628,12 @@ l'interface, les installe et redémarre (environ une minute, jamais pendant une 
 
 ```
 cd ~/cooklog
-git pull
-bash outils/telecharger.sh
-bash outils/installer.sh
+git fetch
+git checkout COMMIT
 ```
+
+`COMMIT` est l'identifiant de la nouvelle version. Fabrique et signe-la **avec la même clé**
+([SIGNATURE.md](SIGNATURE.md), étape 3), puis, robot à l'arrêt : `bash outils/installer.sh`.
 
 Tes favoris, réglages et recettes sont conservés.
 

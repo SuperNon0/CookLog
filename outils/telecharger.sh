@@ -15,10 +15,10 @@ command -v curl >/dev/null || { echo "La commande curl manque (sous Ubuntu : sud
 case "$CANAL" in
   publique|stable)
     URL="https://api.github.com/repos/$DEPOT/releases/latest"
-    DAPK="$RACINE/apk"; SUITE="bash outils/installer.sh" ;;
+    DAPK="$RACINE/apk"; SUITE="docs/SIGNATURE.md (seules les applis signées avec ta clé s'installent)" ;;
   beta|bêta)
     URL="https://api.github.com/repos/$DEPOT/releases/tags/latest-beta"
-    DAPK="$RACINE/apk/beta"; SUITE="bash outils/installer.sh beta" ;;
+    DAPK="$RACINE/apk/beta"; SUITE="docs/SIGNATURE.md (seules les applis signées avec ta clé s'installent)" ;;
   camybrith)
     # Version fixée : c'est celle dont CookLog est parti, pas la dernière de Camybrith.
     DEPOT=Tidusneo/camybrith-cooking
@@ -52,4 +52,9 @@ for url in $(printf '%s' "$JSON" | grep -o '"browser_download_url": *"[^"]*"' | 
   curl -fsSL -o "$dest.part" "$url" && mv "$dest.part" "$dest" && echo "  téléchargé : $f" && n=$((n + 1))
 done
 [ "$DAPK" != "$RACINE/apk/beta" ] || printf '%s\n' "$TITRE" > "$DAPK/VERSION.txt"
+if [ "$CANAL" = camybrith ]; then
+  (cd "$DAPK" && sha256sum -c --quiet "$RACINE/outils/camybrith-1.6.0.sha256") \
+    || { echo "Un fichier de Camybrith n'est pas celui attendu : vide apk/camybrith/ et recommence. N'installe rien."; exit 1; }
+  echo "Fichiers de Camybrith 1.6.0 vérifiés."
+fi
 echo "$n fichier(s) téléchargé(s). Étape suivante : $SUITE"

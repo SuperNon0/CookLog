@@ -6,40 +6,65 @@
 #   bash outils/installer.sh beta         → dernière bêta de test (ajouter prudente si besoin)
 #   bash outils/installer.sh camybrith    → Camybrith Cooking d'origine, pour les premiers essais du robot
 #
-# Les APK sont pris dans le dossier apk/ à côté de ce dossier outils (téléchargés depuis la page
-# « Releases » du projet, ou signés par outils/signer.sh) : CookLog-pilote-*.apk et CookLog-*-rapide.apk ou
-# *-prudente.apk. Les versions publiées gardent pour l'instant le nom Camybrith-*, accepté aussi.
-# Camybrith d'origine est pris dans apk/camybrith/ (bash outils/telecharger.sh camybrith).
-# La bêta est prise dans apk/beta/ (bash outils/telecharger.sh beta).
+# CookLog est pris dans apk/ : seulement les fichiers signés par outils/signer.sh et listés dans
+# SHA256SUMS. Une appli signée avec la clé publique du dépôt est toujours refusée.
+# Camybrith d'origine est pris dans apk/camybrith/ (bash outils/telecharger.sh camybrith), et vérifié aussi.
+# La bêta est prise dans apk/beta/ : elle doit être signée et listée de la même façon.
 # À lancer robot à l'arrêt, sans cuisson en cours.
 set -u
 . "$(dirname "$0")/commun.sh"
 MODE=rapide
 NOM=CookLog
 D="$RACINE/apk"
-TELE="bash outils/telecharger.sh"
+TELE="bash outils/signer.sh (docs/SIGNATURE.md)"
+LISTE=
 for a in "$@"; do
   case "$a" in
     rapide|prudente) MODE=$a ;;
-    beta|bêta) D="$RACINE/apk/beta"; TELE="bash outils/telecharger.sh beta" ;;
-    camybrith) D="$RACINE/apk/camybrith"; TELE="bash outils/telecharger.sh camybrith"; NOM="Camybrith Cooking" ;;
+    beta|bêta) D="$RACINE/apk/beta"; TELE="docs/SIGNATURE.md" ;;
+    camybrith) D="$RACINE/apk/camybrith"; TELE="bash outils/telecharger.sh camybrith"; NOM="Camybrith Cooking"; LISTE="$RACINE/outils/camybrith-1.6.0.sha256" ;;
     *) echo "Usage : bash $0 [rapide|prudente] [beta|camybrith]"; exit 1 ;;
   esac
 done
 [ "$D" != "$RACINE/apk/beta" ] || echo "Installation de la bêta : $(cat "$D/VERSION.txt" 2>/dev/null || echo 'version inconnue')"
 
-PILOTE=$(ls -t "$D"/CookLog-pilote-*.apk "$D"/Camybrith-pilote-*.apk 2>/dev/null | head -1)
-APP=$(ls -t "$D"/CookLog-*-"$MODE".apk "$D"/Camybrith-*-"$MODE".apk 2>/dev/null | head -1)
-[ -n "$PILOTE" ] || { echo "Il manque le pilote (CookLog-pilote-….apk) dans le dossier ${D#"$RACINE"/}/ : lance d'abord $TELE."; exit 1; }
-[ -n "$APP" ] || { echo "Il manque l'interface (CookLog-…-$MODE.apk) dans le dossier ${D#"$RACINE"/}/ : lance d'abord $TELE."; exit 1; }
-
-# Fichiers signés sur cet ordinateur (outils/signer.sh) : on vérifie qu'ils n'ont pas changé depuis.
-if [ -s "$D/SHA256SUMS" ]; then
-  (cd "$D" && sha256sum -c --quiet SHA256SUMS) || { echo "Un fichier a changé depuis sa signature : relance outils/signer.sh. Rien n'a été installé."; exit 1; }
+LISTE=${LISTE:-$D/SHA256SUMS}
+[ -s "$LISTE" ] || { echo "Il manque la liste ${LISTE#"$RACINE"/} : lance d'abord $TELE. Rien n'a été installé."; exit 1; }
+# Le plus récent des fichiers de la liste dont le nom finit comme demandé ; les autres sont ignorés.
+choisir() {
+  local f
+  (cd "$D" 2>/dev/null && sed 's/^[0-9a-f]*[ *]*//' "$LISTE" | grep -E "$1" | while read -r f; do [ -s "$f" ] && printf '%s\n' "$f"; done | xargs -r -d '\n' ls -t | head -1)
+}
+PILOTE=$(choisir '^(CookLog|Camybrith)-pilote-[0-9.]+\.apk$')
+APP=$(choisir "^(CookLog|Camybrith)-[0-9.]+-$MODE\\.apk\$")
+[ -n "$PILOTE" ] || { echo "Il manque le pilote dans ${D#"$RACINE"/}/ : lance d'abord $TELE."; exit 1; }
+[ -n "$APP" ] || { echo "Il manque l'interface $MODE dans ${D#"$RACINE"/}/ : lance d'abord $TELE."; exit 1; }
+for f in "$PILOTE" "$APP"; do
+  (cd "$D" && awk -v f="$f" '{ n = $0; sub(/^[0-9a-f]+[ *]+/, "", n); if (n == f) print }' "$LISTE" | sha256sum -c --quiet -) \
+    || { echo "$f n'est pas le fichier attendu : refais $TELE. Rien n'a été installé."; exit 1; }
+done
+PILOTE="$D/$PILOTE"; APP="$D/$APP"
+if [ "$NOM" = CookLog ]; then
+  # Le certificat est écrit tel quel dans un APK signé : on y cherche celui de la clé publique.
+  command -v python3 >/dev/null || { echo "La commande python3 manque (sudo apt install python3). Rien n'a été installé."; exit 1; }
+  python3 - "$RACINE/outils/cle_publique.cer" "$PILOTE" "$APP" <<'PY' || { echo "Rien n'a été installé."; exit 1; }
+import sys
+cle = open(sys.argv[1], "rb").read()
+if len(cle) < 100: sys.exit("Certificat de la clé publique illisible.")
+for f in sys.argv[2:]:
+    if cle in open(f, "rb").read():
+        sys.exit(f + " est signé avec la clé PUBLIQUE : signe-le avec la tienne (docs/SIGNATURE.md).")
+PY
 fi
 
 connecter
 exiger_root
+
+echo "À installer : $(basename "$PILOTE") et $(basename "$APP")."
+echo "Le robot doit être À L'ARRÊT : aucun programme en marche ni en pause, bol sans contenu chaud."
+echo "Remplacer le pilote pendant une chauffe est dangereux."
+read -r -p "Va vérifier sur le robot, puis tape ARRET : " REP
+[ "$REP" = ARRET ] || { echo "Annulé : rien n'a été installé."; exit 1; }
 
 # Magisk 31 n'affiche plus de fenêtre de demande : le root s'accorde d'avance, ici pour le pilote
 # (port série de la carte moteur) et pour l'interface (couper l'appli Lidl du moteur, commandes Android).

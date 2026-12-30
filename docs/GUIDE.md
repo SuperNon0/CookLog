@@ -161,9 +161,9 @@ tourner Ubuntu dans une fenêtre, sans rien changer au PC.
    (rien ne s'affiche quand tu tapes le mot de passe, c'est normal).
 3. Dans la fenêtre Ubuntu, installe les outils et récupère le projet :
    ```
-   sudo apt update && sudo apt install -y git e2fsprogs zip unzip curl python3-pil
-   git clone https://github.com/SuperNon0/CookLog ~/cooklog
-   cd ~/cooklog
+   sudo apt update && sudo apt install -y git e2fsprogs zip unzip curl python3-pil &&
+   git clone https://github.com/SuperNon0/CookLog ~/cooklog &&
+   cd ~/cooklog &&
    git checkout COMMIT
    ```
    Remplace `COMMIT` par l'identifiant de 40 caractères donné avec le tutoriel : c'est la version
@@ -259,7 +259,7 @@ dans une copie de sa partition cache, qu'on réécrira ensuite. Ta sauvegarde n'
 Dans la fenêtre **Ubuntu** :
 
 ```
-cd ~/cooklog
+cd ~/cooklog &&
 bash outils/preparer_cache.sh /mnt/c/MCS/sauvegarde /mnt/c/MCS/apk
 ```
 
@@ -427,9 +427,9 @@ Le robot est rooté. L'appli Monsieur Cuisine fonctionne exactement comme avant.
 Les outils officiels de Google, sans rien installer dans le système :
 
 ```
-cd ~
-curl -LO https://dl.google.com/android/repository/platform-tools-latest-linux.zip
-unzip -q platform-tools-latest-linux.zip
+cd ~ &&
+curl -LO https://dl.google.com/android/repository/platform-tools-latest-linux.zip &&
+unzip -q platform-tools-latest-linux.zip &&
 ~/platform-tools/adb version
 ```
 
@@ -444,9 +444,9 @@ n'arrive pas à s'afficher par-dessus l'appli Monsieur Cuisine. Si elle s'affich
 toi, vérifie que l'empreinte est bien celle de ta clé, puis accepte.
 
 ```
-cd ~/cooklog
-~/platform-tools/adb start-server
-bash outils/module_adb.sh
+cd ~/cooklog &&
+~/platform-tools/adb start-server &&
+bash outils/module_adb.sh &&
 cp modules/adb-wifi-ma-cle.zip /mnt/c/MCS/
 ```
 
@@ -473,7 +473,7 @@ Depuis la version 31, Magisk n'affiche plus de fenêtre de demande : on accorde 
 Remplace `192.168.1.42` par l'adresse de ton robot :
 
 ```
-~/platform-tools/adb connect 192.168.1.42:5555
+~/platform-tools/adb connect 192.168.1.42:5555 &&
 ~/platform-tools/adb shell su -c id
 ```
 
@@ -490,7 +490,7 @@ délicate est terminée.
 2. Vérifie que **rien ne tourne ni ne chauffe** sur le robot, puis :
 
 ```
-cd ~/cooklog
+cd ~/cooklog &&
 bash outils/installer.sh
 ```
 
@@ -629,8 +629,8 @@ l'interface, les installe et redémarre (environ une minute, jamais pendant une 
 **Depuis l'ordinateur** (si le robot n'a pas Internet, ou en dépannage) :
 
 ```
-cd ~/cooklog
-git fetch
+cd ~/cooklog &&
+git fetch &&
 git checkout COMMIT
 ```
 

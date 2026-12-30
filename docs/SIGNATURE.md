@@ -12,12 +12,12 @@ Tout se fait dans **Ubuntu** sur le PC Windows (guide, étape 1.5). Compte 5 Go 
 ## 1. Installer les outils (une fois)
 
 ```
-sudo apt update && sudo apt install -y openjdk-17-jdk-headless unzip curl
-mkdir -p ~/android-sdk/cmdline-tools && cd ~/android-sdk/cmdline-tools
-curl -LO https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-unzip -q commandlinetools-linux-11076708_latest.zip && mv cmdline-tools latest
-export ANDROID_HOME=~/android-sdk
-~/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses
+sudo apt update && sudo apt install -y openjdk-17-jdk-headless unzip curl &&
+mkdir -p ~/android-sdk/cmdline-tools && cd ~/android-sdk/cmdline-tools &&
+curl -LO https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip &&
+unzip -q commandlinetools-linux-11076708_latest.zip && mv cmdline-tools latest &&
+export ANDROID_HOME=~/android-sdk &&
+~/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses &&
 ~/android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
 ```
 
@@ -26,7 +26,7 @@ Réponds `y` aux licences.
 ## 2. Créer la clé (une seule fois)
 
 ```
-mkdir -p ~/cle-cooklog && chmod 700 ~/cle-cooklog
+mkdir -p ~/cle-cooklog && chmod 700 ~/cle-cooklog &&
 keytool -genkeypair -keystore ~/cle-cooklog/cooklog.p12 -storetype PKCS12 \
   -alias cooklog -keyalg RSA -keysize 4096 -validity 10950 -dname "CN=CookLog"
 ```
@@ -41,8 +41,8 @@ Vérifie chaque copie avant de t'y fier. Recopie le fichier de la clé USB dans 
 Ubuntu :
 
 ```
-cmp /mnt/c/MCS/verif/cooklog.p12 ~/cle-cooklog/cooklog.p12 && echo "copie OK"
-keytool -list -keystore /mnt/c/MCS/verif/cooklog.p12
+cmp /mnt/c/MCS/verif/cooklog.p12 ~/cle-cooklog/cooklog.p12 && echo "copie OK" &&
+keytool -list -keystore /mnt/c/MCS/verif/cooklog.p12; \
 rm /mnt/c/MCS/verif/cooklog.p12
 ```
 
@@ -53,11 +53,11 @@ ensemble. Sinon, refais la clé maintenant, avant toute installation.
 ## 3. Fabriquer et signer (à chaque version)
 
 ```
-cd ~/cooklog
-git fetch
-git checkout COMMIT
-export ANDROID_HOME=~/android-sdk
-./gradlew :core:test :pilote:assembleRelease :app:assembleRelease
+cd ~/cooklog &&
+git fetch &&
+git checkout COMMIT &&
+export ANDROID_HOME=~/android-sdk &&
+./gradlew :core:test :pilote:assembleRelease :app:assembleRelease &&
 bash outils/signer.sh ~/cle-cooklog/cooklog.p12
 ```
 
@@ -73,7 +73,7 @@ Note l'**empreinte** affichée : elle n'est pas secrète et doit rester la même
 Interface de secours, plus lente (à faire aussi avant la première installation) :
 
 ```
-./gradlew -Pprudent=true :pilote:assembleRelease :app:assembleRelease
+./gradlew -Pprudent=true :pilote:assembleRelease :app:assembleRelease &&
 bash outils/signer.sh ~/cle-cooklog/cooklog.p12
 ```
 

@@ -509,14 +509,15 @@ publique, et te demande de taper `ARRET` après avoir regardé le robot.
   le root, la fait **compiler par Android** (une à deux minutes, n'ouvre pas l'appli pendant ce
   temps), puis l'ouvre.
 
-Ensuite, l'animation de démarrage (facultatif mais joli) :
+Redémarre ensuite le robot (mets son adresse à la place de l'exemple) :
 
 ```
-bash outils/animation.sh installer
 ~/platform-tools/adb -s 192.168.1.42:5555 reboot
 ```
 
-Au redémarrage, tu vois l'animation CookLog, puis l'appli s'ouvre toute seule. Si
+L'animation de démarrage CookLog attendra : son fichier n'est pas encore publié, laisse celle de Lidl.
+
+Au redémarrage, l'appli s'ouvre toute seule. Si
 Android te demande quelle appli utiliser comme écran d'accueil (Monsieur Cuisine ou CookLog), choisis
 **CookLog**, puis **Toujours**.
 L'appli Monsieur Cuisine d'origine reste installée, intacte.

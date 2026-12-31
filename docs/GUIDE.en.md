@@ -517,7 +517,7 @@ to **Demo**, and open a ticket (the project's **Issues** tab) describing what yo
 * **The navigation bar** at the bottom of the screen can be hidden:
   `bash outils/barre.sh cacher` (hide) and `bash outils/barre.sh remettre` (bring back). Without
   it, a **long press on the clock** in Camybrith Cooking opens Back, Home and Recent apps.
-* **Back to the stock app**: **Settings**, **Machine**, "Back to the stock app". Camybrith Cooking
+* **Back to the stock app**: **Settings**, **Tools**, "Back to the stock app". Camybrith Cooking
   releases the motor and switches to Demo.
 * **Your own recipes** written for a Thermomix: the file format and how to send them are explained
   in [RECIPES.en.md](RECIPES.en.md). Settings converted for the Smart are flagged "to check":
@@ -546,7 +546,7 @@ Your favorites, settings and recipes are kept.
 
 From lightest to most complete:
 
-1. **Just use the stock app**: Settings, Machine, "Back to the stock app".
+1. **Just use the stock app**: Settings, Tools, "Back to the stock app".
 2. **Remove the animation**: `bash outils/animation.sh retirer`, then reboot.
 3. **Uninstall Camybrith Cooking** (after point 1):
    ```

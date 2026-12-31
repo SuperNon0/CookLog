@@ -501,7 +501,7 @@ publique, et te demande de taper `ARRET` après avoir regardé le robot.
 > la version d'origine 1.6.0, qui a déjà servi sur un vrai robot (les fichiers téléchargés sont comparés à
 > ceux attendus) :
 > `bash outils/telecharger.sh camybrith` puis `bash outils/installer.sh camybrith`. Refuse les mises à
-> jour qu'elle propose. Pour passer ensuite à CookLog, fais **Réglages, Machine, « Revenir à l'appli
+> jour qu'elle propose. Pour passer ensuite à CookLog, fais **Réglages, Outils, « Revenir à l'appli
 > d'origine »**, puis désinstalle les deux applis (étape 12, point 3) : la signature n'est pas la même.
 
 * `installer.sh` te demande la première fois l'adresse IP du robot (elle est gardée dans
@@ -611,7 +611,7 @@ carte elle-même.
 * **La barre de navigation** en bas de l'écran peut être cachée :
   `bash outils/barre.sh cacher` (et `bash outils/barre.sh remettre`). Sans elle, un **appui long
   sur l'heure** dans CookLog ouvre Retour, Accueil et Applis récentes.
-* **Revenir à l'appli d'origine** : **Réglages**, **Machine**, « Revenir à l'appli d'origine ».
+* **Revenir à l'appli d'origine** : **Réglages**, **Outils**, « Revenir à l'appli d'origine ».
   CookLog rend le moteur et passe en Démo.
 * **Tes propres recettes** écrites pour un Thermomix : le format du fichier et la façon de les
   envoyer sont expliqués dans [RECETTES.md](RECETTES.md). Les réglages convertis pour le Smart
@@ -644,7 +644,7 @@ Tes favoris, réglages et recettes sont conservés.
 
 Du plus léger au plus complet :
 
-1. **Juste utiliser l'appli d'origine** : Réglages, Machine, « Revenir à l'appli d'origine ».
+1. **Juste utiliser l'appli d'origine** : Réglages, Outils, « Revenir à l'appli d'origine ».
 2. **Retirer l'animation** : `bash outils/animation.sh retirer`, puis redémarre.
 3. **Désinstaller CookLog** (après le point 1) :
    ```

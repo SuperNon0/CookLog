@@ -137,7 +137,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         knob.addView(Ui.segmented(c, listOf(null to tr("Normale"), null to tr("Veilleuse"), null to tr("Éteinte")),
             knobModes.indexOf(a.prefs.knobStandby).let { if (it < 0) 1 else it }, 44) { i -> a.prefs.knobStandby = knobModes[i] },
             Ui.lp(Ui.WRAP, Ui.WRAP))
-        knob.addView(Ui.divider(c), Ui.lp(t = 22, b = 8))
+        knob.addView(Ui.divider(c), Ui.lp(Ui.MATCH, Math.max(1, Ui.u(1)), t = 22, b = 8))
         knob.addView(link(tr("Essayer et régler la molette")) { a.push(KnobScreen(a)) })
 
         // ---- Sons
@@ -145,7 +145,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         sons.addView(toggle(tr("Sons activés"), a.prefs.sound) { a.prefs.sound = it }, Ui.lp(t = 6))
         sons.addView(toggle(tr("Son des touches"), a.prefs.keySound) { a.prefs.keySound = it }, Ui.lp(t = 12))
         sons.addView(volumeRow(), Ui.lp(t = 16))
-        sons.addView(Ui.divider(c), Ui.lp(t = 18, b = 8))
+        sons.addView(Ui.divider(c), Ui.lp(Ui.MATCH, Math.max(1, Ui.u(1)), t = 18, b = 8))
         sons.addView(link(tr("Choisir les sons")) { a.push(SoundsScreen(a)) })
         val reload = Ui.horizontal(c)
         reload.addView(Ui.button(c, tr("Recharger les sons"), height = 48, textSize = 16f) {

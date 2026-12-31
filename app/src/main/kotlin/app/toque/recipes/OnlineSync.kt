@@ -113,6 +113,10 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
                     repo.refreshLater()
                     return LidlSync.Report(false, explain(ex))
                 }
+            } catch (ex: RuntimeException) {
+                // Une fiche mal écrite sur le site ne doit pas arrêter toute la synchro.
+                failures++
+                log.write("synchro", "recette ${e.apiId} illisible : $ex")
             }
             if (batch.size >= 25) save(batch, index, key)
             pause(250)

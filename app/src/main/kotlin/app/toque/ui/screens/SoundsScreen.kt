@@ -62,7 +62,7 @@ class SoundsScreen(a: MainActivity) : Screen(a) {
         val card = Ui.card(c)
         for ((i, m) in moments.withIndex()) {
             val (k, label) = m
-            if (i > 0) card.addView(Ui.divider(c), Ui.lp(t = 7, b = 7))
+            if (i > 0) card.addView(Ui.divider(c), Ui.lp(Ui.MATCH, Math.max(1, Ui.u(1)), t = 7, b = 7))
             val row = Ui.horizontal(c)
             val play = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLAY, height = 44) { listen(k) }
             play.contentDescription = tr("Écouter")

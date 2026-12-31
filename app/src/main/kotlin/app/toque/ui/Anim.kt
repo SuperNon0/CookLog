@@ -103,6 +103,17 @@ object Anim {
         g.invalidate()
     }
 
+    /**
+     * Un cran de molette : la valeur, déjà changée, glisse du côté d'où elle vient et se pose. Très court, et
+     * repris au cran suivant : la lecture n'attend jamais.
+     */
+    fun cran(v: View, sens: Int) {
+        if (reduit(v.context)) return
+        v.animate().cancel()
+        v.translationY = Ui.uf(if (sens > 0) 9f else -9f)
+        v.animate().translationY(0f).setStartDelay(0).setDuration(170).setInterpolator(SORTIE).start()
+    }
+
     /** Refus, code faux, couvercle ouvert : l'élément dit « non ». */
     fun secouer(v: View) = suite(v, View.TRANSLATION_X, 560, 0f, -16f, 14f, -11f, 8f, -5f, 2f, 0f) { Ui.uf(it) }
 

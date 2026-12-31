@@ -109,6 +109,7 @@ class MachineController(
     var latest: Telemetry? = null
         private set
     private var latestAtMs = Long.MIN_VALUE / 4
+    override val weightG: Int get() = latest?.weight ?: 0
     private var seq = 0L
 
     var link = LinkState.OFFLINE

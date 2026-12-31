@@ -222,9 +222,10 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         return (s + dir * step).coerceIn(5, max)
     }
 
+    /** [dir] : nombre de pas, dans un sens ou dans l'autre. */
     private fun change(card: Int, dir: Int) {
         when (card) {
-            0 -> { seconds = nextSeconds(seconds, dir); afterChange(0) }
+            0 -> { repeat(kotlin.math.abs(dir)) { seconds = nextSeconds(seconds, Integer.signum(dir)) }; afterChange(0) }
             1 -> {
                 val i = tempSteps.indexOf(tempLevel).coerceAtLeast(0)
                 setTempLevel(tempSteps[(i + dir).coerceIn(0, tempSteps.size - 1)])
@@ -232,7 +233,8 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
             2 -> {
                 val (max, why) = speedMax()
                 val next = (speed + dir).coerceIn(1, 10)
-                if (next > max) a.toast(tr(why, max)) else setSpeed(next)
+                // Plusieurs crans d'un coup : on va jusqu'à la limite avant de le dire.
+                if (next > max && speed >= max) a.toast(tr(why, max)) else setSpeed(next)
             }
         }
     }
@@ -370,6 +372,7 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
 
     override fun onKnob(delta: Int): Boolean {
         change(selected, delta)
+        listOf(timeCard, tempCard, speedCard)[selected].cran(delta)
         return true
     }
 

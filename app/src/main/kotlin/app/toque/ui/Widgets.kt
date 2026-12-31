@@ -87,6 +87,9 @@ class ValueCard(c: Context, label: String, icon: Icon.Kind) : LinearLayout(c) {
         subView.text = sub
     }
 
+    /** La valeur suit la molette : elle glisse un peu dans le sens tourné. */
+    fun cran(sens: Int) = Anim.cran(valueView, sens)
+
     fun select(sel: Boolean) {
         if (sel == isSel) return
         isSel = sel

@@ -226,7 +226,12 @@ class StatusPills(private val a: MainActivity, showClock: Boolean = true) : Line
     fun update(s: Snapshot) {
         lid.visibility = if (s.hasSample && s.lidOpen) VISIBLE else GONE
         // Bol froid et liaison normale : rien à signaler, rien à l'écran. Un bol chaud se voit toujours.
-        if (s.hasSample && (s.actualTempC >= 40 || s.busy)) {
+        if (a.hotBowl.hot && !s.running) {
+            temp.visibility = VISIBLE
+            Ui.chipText(temp).text = if (compact || !s.bowlDetected) tr("Bol chaud") else tr("Bol chaud · %d °C", s.actualTempC)
+            Ui.chipText(temp).setTextColor(Ui.WARN)
+            Ui.chipIcon(temp)?.color = Ui.WARN
+        } else if (s.hasSample && (s.actualTempC >= 40 || s.busy)) {
             temp.visibility = VISIBLE
             Ui.chipText(temp).text = MainActivity.bowlTemperature(a, s)
             val col = if (s.actualTempC >= 40) Ui.tempColor(s.actualTempC) else Ui.TEXT2

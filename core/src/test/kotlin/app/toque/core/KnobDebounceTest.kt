@@ -34,6 +34,27 @@ class KnobDebounceTest {
         assertEquals(4 - 5, run(KnobDebounce(), "R0 R30 R30 R30 L30 L30 L30 L30 L30"))
     }
 
+    @Test fun comingBackOneStepCounts() {
+        // On a dépassé de deux crans et on revient aussitôt, sans attendre un quart de seconde.
+        assertEquals(6 - 2, run(KnobDebounce(), "R0 R40 R40 R40 R40 R40 L120 L110"))
+        assertEquals(3 - 1, run(KnobDebounce(), "R0 R30 R30 L95"))
+    }
+
+    @Test fun veryFastTurnKeepsEveryStep() {
+        // Deux tours en une demi-seconde : tous les crans comptent.
+        assertEquals(60, run(KnobDebounce(), List(60) { "R8" }.joinToString(" ")))
+    }
+
+    @Test fun straysAreCounted() {
+        val f = KnobDebounce()
+        run(f, "L0 L70 L51 R47 L52 L47 R43 L5 L42 L47 L34 R30 L1 L38")
+        assertEquals(14, f.received)
+        assertEquals(3, f.ignored)
+        val g = KnobDebounce()
+        run(g, "R0 R30 R30 L30 L30 L30")
+        assertEquals("un vrai changement de sens n'est pas un parasite", 0, g.ignored)
+    }
+
     @Test fun slowTurningIsUntouched() {
         assertEquals(0, run(KnobDebounce(), "R0 R300 L300 L300 R300 L300"))
     }

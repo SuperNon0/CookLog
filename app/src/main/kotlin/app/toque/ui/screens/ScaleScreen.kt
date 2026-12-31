@@ -12,6 +12,7 @@ import app.toque.core.recipes.IngredientInfo
 import app.toque.core.recipes.Ingredients
 import app.toque.core.recipes.WeighState
 import app.toque.core.recipes.Weighing
+import app.toque.ui.Anim
 import app.toque.ui.Icon
 import app.toque.ui.LiquidGauge
 import app.toque.ui.MainActivity
@@ -38,6 +39,10 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
     private var target = 0
     private var kind = 0
     private var lastState: WeighState? = null
+
+    private companion object {
+        val PRESETS = intArrayOf(0, 100, 250, 500, 1000)
+    }
 
     private val choices: List<Pair<String, IngredientInfo?>> by lazy {
         listOf(
@@ -128,22 +133,39 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
 
     /** Molette : 1 g par cran jusqu'à 100 g, 5 g jusqu'à 1 kg, 10 g au-delà (120 g en deux tours). */
     override fun onKnob(delta: Int): Boolean {
-        val step = when {
-            target < 100 || (target == 100 && delta < 0) -> 1
-            target < 1000 || (target == 1000 && delta < 0) -> 5
-            else -> 10
+        val sens = Integer.signum(delta)
+        var g = target
+        repeat(kotlin.math.abs(delta)) {
+            val step = when {
+                g < 100 || (g == 100 && sens < 0) -> 1
+                g < 1000 || (g == 1000 && sens < 0) -> 5
+                else -> 10
+            }
+            g = (g + sens * step).coerceIn(0, 5000)
         }
-        setTarget(target + delta * step)
+        val avant = target
+        target = g
+        lastState = null
+        // Les boutons ne sont refaits que si l'un d'eux s'allume ou s'éteint : l'écran suit la main.
+        if (avant in PRESETS || g in PRESETS) renderChoices() else renderTarget()
+        Anim.cran(targetValue, delta)
         return true
+    }
+
+    private fun renderTarget() {
+        targetValue.text = if (target == 0) "—" else "$target g"
+        gauge.targetGrams = target
+        gauge.targetLabel = "$target g"
+        gauge.halfLabel = "${target / 2} g"
+        onSnapshot(a.snapshot)
     }
 
     private fun renderChoices() {
         targets.removeAllViews()
-        for (g in intArrayOf(0, 100, 250, 500, 1000)) {
+        for (g in PRESETS) {
             val label = when (g) { 0 -> tr("Sans"); 1000 -> "1 kg"; else -> "$g g" }
             targets.addView(Ui.toggleChip(c, label, target == g) { target = g; lastState = null; renderChoices() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))
         }
-        targetValue.text = if (target == 0) "—" else "$target g"
         kinds.removeAllViews()
         for ((i, ch) in choices.withIndex()) {
             val on = i == kind
@@ -160,10 +182,7 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
             kinds.addView(chip, Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))
         }
         gauge.fill = choices[kind].second?.color ?: Ui.COOL
-        gauge.targetGrams = target
-        gauge.targetLabel = "$target g"
-        gauge.halfLabel = "${target / 2} g"
-        onSnapshot(a.snapshot)
+        renderTarget()
     }
 
     override fun onSnapshot(s: Snapshot) {

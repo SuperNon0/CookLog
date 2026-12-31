@@ -165,9 +165,10 @@ class SmartController(private val clock: Clock, var config: SmartConfig = SmartC
     }
 
     var latest: McsTelemetry? = null
+        private set
     /** Dernier poids réaliste reçu (grammes) : voir [McsTelemetry.weightPlausible]. */
     private var lastWeightG = 0
-        private set
+    override val weightG: Int get() = if (latest == null) 0 else lastWeightG
     private var latestAtMs = Long.MIN_VALUE / 4
 
     var link = LinkState.OFFLINE
@@ -264,7 +265,7 @@ class SmartController(private val clock: Clock, var config: SmartConfig = SmartC
         latest = t
         latestAtMs = now
         // On garde le dernier poids réaliste : une trame parasite ne doit pas faire sauter le poids.
-        if (t.weightPlausible) lastWeightG = t.weightGrams!!.toInt()
+        if (t.weightPlausible) lastWeightG = Math.round(t.weightGrams!!).toInt()
 
         val expected = sent[t.frame.sequence]
         if (expected != null) {

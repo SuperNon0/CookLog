@@ -14,13 +14,11 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import app.toque.Prefs
-import app.toque.TimeSync
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.TemperatureTable
 import app.toque.core.machine.RootShell
 import app.toque.core.machine.Snapshot
-import app.toque.core.time.ZoneLookup
 import app.toque.core.update.Release
 import app.toque.recipes.FileImport
 import app.toque.recipes.LidlSync
@@ -56,8 +54,6 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     private lateinit var syncText: TextView
     private lateinit var bowlText: TextView
     private lateinit var linkText: TextView
-    private lateinit var timeText: TextView
-    private var settingTime = false
     private var mode = a.prefs.mode
     private var syncing = false
 
@@ -83,7 +79,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         root.addView(pageBox, LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
 
         // ---- Affichage
-        val display = section(tr("Affichage et sons"), Icon.Kind.SLIDERS)
+        val display = section(tr("Affichage"), Icon.Kind.SLIDERS)
         display.addView(Aide.avec(c, Ui.label(c, tr("Thème"), Ui.TEXT2, 12f),
             tr("Clair et chaleureux pour la journée, sombre et raffiné le soir. En automatique, l'appli passe au clair à 7 h et au sombre à 20 h.")))
         val themes = listOf(Ui.Theme.LIGHT, Ui.Theme.DARK, Ui.Theme.AUTO)
@@ -118,13 +114,6 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             couleurs.addView(past, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
         }
         display.addView(couleurs, Ui.lp(Ui.WRAP, Ui.WRAP))
-        // Langue (titre bilingue : trouvable quelle que soit la langue affichée)
-        display.addView(Ui.label(c, "Langue · Language", Ui.TEXT2, 12f), Ui.lp(t = 22, b = 8))
-        val options = listOf(I18n.AUTO to tr("Automatique (langue du système)")) + I18n.languages.map { it.code to it.name }
-        display.addView(dropdown(options, a.prefs.language) { code ->
-            a.prefs.language = code
-            a.applyLanguage()
-        }, Ui.lp(Ui.MATCH, Ui.u(54)))
         // Mise en veille de l'écran
         display.addView(Aide.avec(c, Ui.label(c, tr("Mise en veille de l'écran"), Ui.TEXT2, 12f),
             tr("Sans cuisson en cours, l'écran passe en veille après ce délai : grande horloge le jour, noir de 23 h à 7 h. Touchez l'écran ou tournez la molette pour le rallumer.")), Ui.lp(t = 14))
@@ -135,28 +124,36 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         display.addView(Ui.label(c, tr("Pendant la veille"), Ui.TEXT2, 12f), Ui.lp(t = 16, b = 8))
         display.addView(Ui.segmented(c, listOf(null to tr("Grande horloge"), null to tr("Écran noir")), if (a.prefs.sleepClock) 0 else 1, 44) { i -> a.prefs.sleepClock = i == 0 },
             Ui.lp(Ui.WRAP, Ui.WRAP))
-        // Anneau de la molette
-        display.addView(Ui.label(c, tr("Molette"), Ui.TEXT2, 12f), Ui.lp(t = 24, b = 4))
-        display.addView(Aide.avec(c, toggle(tr("Couleurs sur la molette"), a.prefs.knobColours) {
+        display.addView(navBarRow(), Ui.lp(t = 20))
+
+        // ---- Molette
+        val knob = section(tr("Molette"), Icon.Kind.REVERSE)
+        knob.addView(Aide.avec(c, toggle(tr("Couleurs sur la molette"), a.prefs.knobColours) {
             a.prefs.knobColours = it
             a.refreshKnob()
         }, tr("Rouge : un problème. Orange : en pause. Vert : à vous de jouer. Cyan : en cours."), large = true))
-        display.addView(Ui.label(c, tr("Molette pendant la veille"), Ui.TEXT2, 12f), Ui.lp(t = 16, b = 8))
+        knob.addView(Ui.label(c, tr("Molette pendant la veille"), Ui.TEXT2, 12f), Ui.lp(t = 16, b = 8))
         val knobModes = listOf("normal", "veilleuse", "eteint")
-        display.addView(Ui.segmented(c, listOf(null to tr("Normale"), null to tr("Veilleuse"), null to tr("Éteinte")),
+        knob.addView(Ui.segmented(c, listOf(null to tr("Normale"), null to tr("Veilleuse"), null to tr("Éteinte")),
             knobModes.indexOf(a.prefs.knobStandby).let { if (it < 0) 1 else it }, 44) { i -> a.prefs.knobStandby = knobModes[i] },
             Ui.lp(Ui.WRAP, Ui.WRAP))
-        display.addView(Ui.label(c, tr("Sons"), Ui.TEXT2, 12f), Ui.lp(t = 24, b = 4))
-        display.addView(toggle(tr("Sons"), a.prefs.sound) { a.prefs.sound = it }, Ui.lp(t = 6))
-        display.addView(toggle(tr("Son des touches"), a.prefs.keySound) { a.prefs.keySound = it }, Ui.lp(t = 12))
-        display.addView(volumeRow(), Ui.lp(t = 12))
+        knob.addView(Ui.divider(c), Ui.lp(t = 22, b = 8))
+        knob.addView(link(tr("Essayer et régler la molette")) { a.push(KnobScreen(a)) })
+
+        // ---- Sons
+        val sons = section(tr("Sons"), Icon.Kind.BELL)
+        sons.addView(toggle(tr("Sons activés"), a.prefs.sound) { a.prefs.sound = it }, Ui.lp(t = 6))
+        sons.addView(toggle(tr("Son des touches"), a.prefs.keySound) { a.prefs.keySound = it }, Ui.lp(t = 12))
+        sons.addView(volumeRow(), Ui.lp(t = 16))
+        sons.addView(Ui.divider(c), Ui.lp(t = 18, b = 8))
+        sons.addView(link(tr("Choisir les sons")) { a.push(SoundsScreen(a)) })
         val reload = Ui.horizontal(c)
         reload.addView(Ui.button(c, tr("Recharger les sons"), height = 48, textSize = 16f) {
             a.sounds.load()
             a.toast(if (a.sounds.custom.isEmpty()) tr("Sons de l'appli") else tr("Sons personnels : %d").format(a.sounds.custom.size), Ui.OK)
         })
         reload.addView(Aide.bouton(c) { soundsInfo(a.sounds.custom.size) }, LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { leftMargin = Ui.u(4) })
-        display.addView(reload, Ui.lp(t = 12))
+        sons.addView(reload, Ui.lp(t = 12))
 
         // ---- Machine
         val machine = section(tr("Machine"), Icon.Kind.POT)
@@ -226,21 +223,6 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         }, tr("À partir de 60 °C, la lame atteint sa vitesse en 2 à 3 secondes pour éviter les projections. À froid, elle y va directement."), large = true), Ui.lp(t = 10))
         safety.addView(Aide.avec(c, toggle(tr("Enchaîner les étapes machine des recettes"), a.prefs.chainSteps) { a.prefs.chainSteps = it },
             tr("Les réglages qui se suivent sans geste à faire entre eux partent ensemble d'un seul appui sur Lancer : la lame passe directement à la vitesse et à la température suivantes."), large = true), Ui.lp(t = 10))
-
-        // ---- Date et heure
-        val time = section(tr("Date et heure"), Icon.Kind.CLOCK)
-        val zones = listOf(ZoneLookup.AUTO to tr("Automatique (d'après la connexion Internet)")) +
-            (ZoneLookup.COMMON + listOf(TimeSync.current(), a.prefs.timeZone))
-                .filter { it != ZoneLookup.AUTO }.distinct().map { it to it.replace('_', ' ') }
-        time.addView(dropdown(zones, a.prefs.timeZone) { z ->
-            a.prefs.timeZone = z
-            setClock()
-        }, Ui.lp(Ui.MATCH, Ui.u(58), t = 4))
-        timeText = Ui.text(c, "", 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }
-        time.addView(timeText, Ui.lp(t = 10))
-        time.addView(Ui.button(c, tr("Mettre à l'heure"), Ui.Style.SECONDARY, Icon.Kind.SYNC, height = 52) { setClock() },
-            Ui.lp(Ui.WRAP, Ui.WRAP, t = 10))
-        refreshTime()
 
         // ---- Recettes Lidl
         val lidl = section(tr("Recettes Lidl"), Icon.Kind.SYNC,
@@ -356,8 +338,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
 
         // ---- Outils
         val tools = section(tr("Outils"), Icon.Kind.SETTINGS)
-        tools.addView(link(tr("Diagnostic de la base moteur")) { a.push(DiagnosticsScreen(a)) })
-        tools.addView(link(tr("Bouton rotatif")) { a.push(KnobScreen(a)) })
+        tools.addView(link(tr("Diagnostic du moteur et de la balance")) { a.push(DiagnosticsScreen(a)) })
         tools.addView(link(tr("Journal")) { a.push(LogScreen(a)) })
         tools.addView(link(tr("Paramètres Android")) { a.openAndroidSettings() })
         tools.addView(link(tr("Revenir à l'appli d'origine")) { restoreVendor() })
@@ -534,6 +515,30 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         else tr("Compte à rebours : il part à %s s de la fin.").format(String.format("%.1f", ms / 1000.0))
     }
 
+    /** La barre Retour / Accueil ajoutée en bas de l'écran pendant l'installation : la montrer ou la cacher. */
+    private fun navBarRow(): View {
+        val bar = app.toque.NavBar(a, a.app.log)
+        val box = Ui.vertical(c)
+        fun paint() {
+            box.removeAllViews()
+            if (!bar.installed) {
+                box.addView(Ui.text(c, tr("Barre du bas : elle n'est pas installée sur ce robot."), 15.5f, Ui.TEXT3))
+                return
+            }
+            box.addView(Aide.avec(c, toggle(tr("Afficher la barre du bas (Retour, Accueil)"), bar.shown) { on ->
+                Thread {
+                    val problem = bar.show(on)
+                    box.post {
+                        if (problem != null) { a.toast(problem, Ui.WARN, refus = true); paint() }
+                        else a.toast(if (on) tr("Barre affichée") else tr("Barre cachée. Appui long sur l'heure pour Retour et Accueil."), Ui.OK)
+                    }
+                }.start()
+            }, tr("Sans la barre, un appui long sur l'heure, en haut à droite, ouvre Retour, Accueil et Applis récentes."), large = true))
+        }
+        paint()
+        return box
+    }
+
     /** Volume des médias du robot, celui des sons de l'appli. */
     private fun volumeRow(): LinearLayout {
         val row = Ui.horizontal(c)
@@ -703,7 +708,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         }
         syncing = true
         refreshLogos()
-        syncText.text = tr("Synchronisation en cours… (quelques minutes)")
+        syncText.text = tr("Synchronisation en cours… La première fois dure 15 à 30 minutes ; les recettes arrivent au fur et à mesure.")
         Thread {
             val r = if (online) OnlineSync(a, a.prefs, a.app.recipes, a.app.log).sync { msg -> view.post { syncText.text = msg } }
             else LidlSync(a, a.prefs, a.app.recipes, a.app.log).importNow { msg -> view.post { syncText.text = msg } }
@@ -712,31 +717,6 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
                 refreshLogos()
                 refreshSync()
                 a.toast(r.message, if (r.ok) Ui.OK else Ui.WARN)
-            }
-        }.start()
-    }
-
-    private fun refreshTime(message: String? = null) {
-        val zone = TimeSync.current()
-        val mode = if (a.prefs.timeZone == ZoneLookup.AUTO) tr("automatique") else tr("choisi à la main")
-        timeText.text = tr("Il est %s · fuseau %s (%s)", TimeSync.clock(), zone.replace('_', ' '), mode) +
-            (message?.let { "\n" + it } ?: "")
-    }
-
-    private fun setClock() {
-        if (settingTime) return
-        settingTime = true
-        timeText.text = tr("Réglage de l'heure…")
-        Thread {
-            val r = try {
-                TimeSync(a, a.prefs, a.app.log).run()
-            } catch (e: Exception) {
-                TimeSync.Result(false, TimeSync.current(), e.message ?: e.toString())
-            }
-            a.runOnUiThread {
-                settingTime = false
-                refreshTime(if (r.ok) null else r.message)
-                if (r.ok) a.toast(r.message, Ui.OK)
             }
         }.start()
     }

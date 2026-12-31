@@ -1,3 +1,4 @@
 # Une ligne par version du pilote moteur : versionCode, empreinte du code (voir PilotVersionTest).
 # Ne jamais corriger la ligne d'une version déjà installée sur un robot : en ajouter une.
 4 5885ce7691f980c0
+5 ddc5fd6abff60926

@@ -205,8 +205,10 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
         unsub = null
     }
 
+    private val defileur by lazy { app.toque.ui.Defileur(gridScroll) }
+
     override fun onKnob(delta: Int): Boolean {
-        gridScroll.smoothScrollBy(0, delta * Ui.u(120))
+        defileur.avancer(delta * Ui.u(120))
         return true
     }
 
@@ -293,8 +295,10 @@ class FridgeResultsScreen(a: MainActivity) : Screen(a) {
         unsub = null
     }
 
+    private val defileur by lazy { app.toque.ui.Defileur(grid) }
+
     override fun onKnob(delta: Int): Boolean {
-        grid.smoothScrollBy(delta * Ui.u(240), 150)
+        defileur.avancer(delta * Ui.u(120))
         return true
     }
 

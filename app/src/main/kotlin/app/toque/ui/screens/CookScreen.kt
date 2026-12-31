@@ -740,7 +740,9 @@ class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double =
     }
 
     override fun onKnob(delta: Int): Boolean {
-        go(index + delta)
+        // Tournée vite, plusieurs crans d'un coup : on s'arrête à la première ou à la dernière étape.
+        val i = (index + delta).coerceIn(0, maxOf(0, recipe.steps.size - 1))
+        if (i != index) go(i)
         return true
     }
 

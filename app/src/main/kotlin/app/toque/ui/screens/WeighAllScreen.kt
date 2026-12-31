@@ -101,6 +101,11 @@ class WeighAllScreen(a: MainActivity, private val recipe: Recipe) : Screen(a) {
     }
 
     override fun onSnapshot(s: Snapshot) = session.update(s)
-    override fun onKnob(delta: Int): Boolean { pick((index + delta).coerceIn(0, targets.size - 1)); return true }
+    override fun onKnob(delta: Int): Boolean {
+        val i = (index + delta).coerceIn(0, targets.size - 1)
+        // Au bout de la liste, on ne refait pas le zéro de la pesée en cours.
+        if (i != index) pick(i)
+        return true
+    }
     override fun onKnobPress(): Boolean { advance(); return true }
 }

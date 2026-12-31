@@ -2,6 +2,32 @@
 
 🇫🇷 Français, puis 🇬🇧 English.
 
+## 1.8.0
+
+### Après le premier essai sur le robot
+
+* **Molette** : tous les crans comptent, même tournée très vite. Une nouvelle page (Réglages, Molette)
+  la montre à l'écran et compte les crans.
+* **Balance** : le poids s'affiche dès que la base du robot l'envoie, sans attendre le tour suivant.
+* **Attention, bol chaud** : un message à la fin d'une cuisson chaude ou quand on ouvre le couvercle, et
+  un rappel en haut de l'écran tant que le bol est au-dessus de 50 °C.
+* **Choix des sons** : quatre séries (CookLog, Bois, Cristal, Rétro), ou un son à la fois.
+* **Barre du bas** (Retour, Accueil) : un bouton dans Réglages, Affichage la montre ou la cache.
+* **Recettes Lidl** : elles arrivent au fur et à mesure, et un échec dit pourquoi. Une synchro coupée au
+  mauvais moment ne mélange plus les langues.
+* **Diagnostic** du moteur et de la balance expliqué, avec le temps mis par la dernière pesée.
+* **Réglages plus courts** : l'appli est en français, l'heure se règle toute seule, « Mon frigo » est
+  caché pour l'instant.
+
+### 🇬🇧 English
+
+* **Knob**: every click counts, even when turned very fast. A new page (Settings, Knob) shows it live.
+* **Scale**: the weight is shown as soon as the robot's base sends it.
+* **Careful, hot bowl**: a message when a hot program ends or the lid opens, and a reminder while hot.
+* **Choice of sounds**: four sets, or one sound at a time. **Bottom bar** can be shown or hidden.
+* **Lidl recipes** arrive as the sync goes, and a failure now says why.
+* **Motor and scale diagnostics** explained. The app is in French only for now, "My fridge" is hidden.
+
 ## 1.7.0
 
 ### CookLog

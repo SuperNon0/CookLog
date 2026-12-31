@@ -788,6 +788,25 @@ class SmartControllerTest {
         assertEquals(70, bR818.last().constantTemperature)
     }
 
+    /** Un nouveau poids est montré dès sa réception, pas à la période suivante. */
+    @Test fun weightIsShownAsSoonAsReceived() {
+        val board = SmartSimBoard(MonotonicClock)
+        val seen = java.util.concurrent.LinkedBlockingQueue<Snapshot>()
+        val loop = MachineLoop(
+            transportFactory = { SmartSimTransport(board) }, clock = MonotonicClock, periodMs = 800,
+            onSnapshot = { if (it.weightG == 250) seen.put(it) },
+            controllerFactory = { RobotModel.SMART.controller(it, ControllerConfig()) },
+        )
+        loop.start()
+        try {
+            board.contentWeightG = 250
+            val s = seen.poll(6, java.util.concurrent.TimeUnit.SECONDS)!!
+            assertTrue("montré ${s.sampleAgeMs} ms après sa réception", s.sampleAgeMs < 200)
+        } finally {
+            loop.shutdown()
+        }
+    }
+
     /** La vraie boucle (fils d'émission et de réception) avec la base simulée du Smart. */
     @Test fun runsInTheRealLoop() {
         val board = SmartSimBoard(MonotonicClock)

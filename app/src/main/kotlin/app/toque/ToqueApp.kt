@@ -15,7 +15,6 @@ import app.toque.recipes.RecipeLogLink
 import app.toque.recipes.RecipeRepo
 import app.toque.recipes.WebEditor
 import app.toque.ui.MainActivity
-import java.util.Locale
 
 class ToqueApp : Application() {
     lateinit var prefs: Prefs
@@ -48,7 +47,8 @@ class ToqueApp : Application() {
         log = Logbook(this)
         TemperatureTable.current = prefs.activeRobot.temperatures
         LanguageFiles.install(this, log)
-        I18n.select(I18n.resolve(prefs.language, Locale.getDefault().language).code)
+        // Français seul, à la demande de Noë. Les autres langues restent dans assets/lang.
+        I18n.select("fr")
         if (!isMainProcess()) return
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->

@@ -2,7 +2,6 @@ package app.toque.ui.screens
 
 import android.graphics.Typeface
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -14,27 +13,45 @@ import app.toque.core.protocol.Mcc
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
+import app.toque.ui.Section
 import app.toque.ui.Ui
 
-/** Valeurs brutes de la base moteur, trames émises/reçues, et commandes de la base simulée. */
+/**
+ * Diagnostic de la base : d'abord ce qui va ou ne va pas, en clair ; à droite les valeurs brutes et les
+ * messages échangés, pour chercher une panne. Rien ici ne commande le vrai robot.
+ */
 class DiagnosticsScreen(a: MainActivity) : Screen(a) {
     override val title = tr("Diagnostic")
+    override val section = Section.SETTINGS
     private lateinit var table: TextView
     private lateinit var frames: TextView
+    private lateinit var lines: LinearLayout
+    private val states = ArrayList<Pair<Icon, TextView>>()
+    /** Messages reçus de la base, pour en compter le nombre par seconde. */
+    private val received = ArrayDeque<Pair<Long, Long>>()
 
     override fun build(): View {
         val root = Ui.horizontal(c, Gravity.TOP)
         root.setPadding(Ui.u(24), Ui.u(6), Ui.u(24), Ui.u(20))
-        val left = Ui.card(c)
-        table = Ui.text(c, "", 16f, Ui.TEXT).apply { typeface = Typeface.MONOSPACE; setLineSpacing(0f, 1.2f) }
-        left.addView(Ui.scroll(c, table), Ui.lp(Ui.MATCH, Ui.MATCH))
-        root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(16) })
+        val left = Ui.vertical(c)
+        val why = Ui.card(c)
+        why.addView(Ui.text(c, tr("La base est la carte électronique sous l'écran : elle fait tourner la lame, chauffe et pèse. CookLog lui parle plusieurs fois par seconde et montre ici ses réponses. Utile quand le robot se comporte bizarrement."),
+            15.5f, Ui.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+        left.addView(why)
+        lines = Ui.card(c)
+        for (l in listOf(tr("Dialogue avec la base"), tr("Alerte"), tr("Couvercle"), tr("Bol"), tr("Lame"), tr("Chauffe"), tr("Température"), tr("Balance"))) {
+            val row = Ui.horizontal(c)
+            val icon = Icon(c, Icon.Kind.CHECK, Ui.OK)
+            row.addView(icon, LinearLayout.LayoutParams(Ui.u(20), Ui.u(20)).apply { rightMargin = Ui.u(12) })
+            row.addView(Ui.text(c, l, 16.5f, Ui.TEXT2), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            val v = Ui.text(c, "", 16.5f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.END }
+            row.addView(v)
+            states += icon to v
+            lines.addView(row, Ui.lp(t = if (states.size == 1) 0 else 11))
+        }
+        left.addView(lines, Ui.lp(t = 14))
+        root.addView(Ui.scroll(c, left), LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(16) })
         val right = Ui.vertical(c)
-        val fcard = Ui.card(c)
-        fcard.addView(Ui.text(c, tr("TRAMES"), 15f, Ui.TEXT2, Ui.MEDIUM))
-        frames = Ui.text(c, "", 15f, Ui.COOL).apply { typeface = Typeface.MONOSPACE; setLineSpacing(0f, 1.25f) }
-        fcard.addView(frames, Ui.lp(t = 8))
-        right.addView(fcard)
         if (a.prefs.mode == Prefs.Mode.DEMO) {
             val sim = Ui.card(c)
             sim.addView(Ui.text(c, tr("BASE SIMULÉE"), 15f, Ui.TEXT2, Ui.MEDIUM))
@@ -46,14 +63,55 @@ class DiagnosticsScreen(a: MainActivity) : Screen(a) {
             r2.addView(Ui.button(c, tr("Erreur moteur"), Ui.Style.SECONDARY, Icon.Kind.WARNING, height = 54, textSize = 16f) { a.machine.simulate(error = 5) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
             r2.addView(Ui.button(c, tr("Effacer"), Ui.Style.SECONDARY, height = 54, textSize = 16f) { a.machine.simulate(error = 0) })
             sim.addView(r2, Ui.lp(t = 10))
-            right.addView(sim, Ui.lp(t = 14))
+            right.addView(sim, Ui.lp(b = 14))
         }
-        root.addView(right, LinearLayout.LayoutParams(Ui.u(420), Ui.MATCH))
+        val card = Ui.card(c)
+        card.addView(Ui.text(c, tr("VALEURS BRUTES"), 13.5f, Ui.TEXT2, Ui.MEDIUM))
+        table = Ui.text(c, "", 12.5f, Ui.TEXT).apply { typeface = Typeface.MONOSPACE; setLineSpacing(0f, 1.15f) }
+        card.addView(table, Ui.lp(t = 8))
+        card.addView(Ui.text(c, tr("TRAMES"), 13.5f, Ui.TEXT2, Ui.MEDIUM), Ui.lp(t = 14))
+        frames = Ui.text(c, "", 12.5f, Ui.COOL).apply { typeface = Typeface.MONOSPACE; setLineSpacing(0f, 1.2f) }
+        card.addView(frames, Ui.lp(t = 6))
+        right.addView(card)
+        root.addView(Ui.scroll(c, right), LinearLayout.LayoutParams(Ui.u(500), Ui.MATCH))
         return root
+    }
+
+    private fun set(i: Int, text: String, ok: Boolean? = true) {
+        val (icon, v) = states[i]
+        v.text = text
+        // Une simple information (couvercle ouvert) n'est pas une erreur.
+        icon.set(if (ok == false) Icon.Kind.WARNING else if (ok == null) Icon.Kind.INFO else Icon.Kind.CHECK)
+        icon.color = if (ok == false) Ui.DANGER else if (ok == null) Ui.TEXT3 else Ui.OK
+    }
+
+    private fun rate(s: Snapshot): Double {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (received.isNotEmpty() && s.rxFrames < received.last().second) received.clear()
+        received.addLast(now to s.rxFrames)
+        while (received.size > 2 && now - received.first().first > 5_000) received.removeFirst()
+        val (t0, n0) = received.first()
+        return if (now - t0 < 1_000) -1.0 else (s.rxFrames - n0) * 1000.0 / (now - t0)
     }
 
     override fun onSnapshot(s: Snapshot) {
         fun yn(b: Boolean) = if (b) tr("oui") else tr("non")
+        val r = rate(s)
+        when {
+            !s.ready || !s.hasSample -> set(0, s.link.label, false)
+            r < 0 -> set(0, tr("normal"))
+            else -> set(0, tr("normal, %.1f réponses par seconde", r), r > 1.0)
+        }
+        set(1, s.faultMessage.ifEmpty { if (s.boardErrorCode != 0) Mcc.boardErrorMessage(s.boardErrorCode) else tr("aucune") }, !s.hasFault && s.boardErrorCode == 0)
+        set(2, if (!s.hasSample) "—" else if (s.lidOpen) tr("ouvert") else tr("fermé"), if (s.lidOpen || !s.hasSample) null else true)
+        set(3, if (!s.hasSample) "—" else if (s.bowlDetected) tr("en place") else tr("absent"), if (s.bowlDetected && s.hasSample) true else null)
+        set(4, if (s.motorOn) tr("tourne, vitesse %d", s.speedLevel) else tr("arrêtée"), if (s.motorOn) true else null)
+        set(5, if (s.heaterOn) tr("en marche, consigne %d °C", s.targetTempC) else tr("arrêtée"), if (s.heaterOn) true else null)
+        set(6, if (s.hasSample) tr("%d °C", s.actualTempC) else "—", if (s.hot) false else if (s.hasSample) true else null)
+        val last = a.scaleSettle.last
+        set(7, if (!s.hasSample) "—" else if (s.scaleState == "overload") tr("Surcharge")
+            else if (last == null) tr("%d g", s.weightG)
+            else tr("%d g · dernière pesée posée en %.1f s", s.weightG, last.ms / 1000.0), if (!s.hasSample) null else s.scaleState != "overload")
         table.text = buildString {
             append(tr("Liaison").padEnd(17)).append(s.link.label).append('\n')
             append(tr("Transport").padEnd(17)).append(s.transportName.ifEmpty { "—" }).append(if (s.transportUp) " (" + tr("ouvert") + ")" else " (" + tr("fermé") + ")").append('\n')
@@ -78,12 +136,15 @@ class DiagnosticsScreen(a: MainActivity) : Screen(a) {
 /** Journal de l'appli (démarrages, synchros, alertes, plantages). */
 class LogScreen(a: MainActivity) : Screen(a) {
     override val title = tr("Journal")
+    override val section = Section.SETTINGS
     private lateinit var text: TextView
     private lateinit var scroll: ScrollView
 
     override fun build(): View {
         val root = Ui.vertical(c)
         root.setPadding(Ui.u(24), Ui.u(6), Ui.u(24), Ui.u(20))
+        root.addView(Ui.text(c, tr("Tout ce que le robot a fait, le plus récent en bas : démarrages, synchros, alertes, erreurs. En cas de souci, une photo de cette page aide à trouver la cause."),
+            15.5f, Ui.TEXT2).apply { setLineSpacing(0f, 1.18f) }, Ui.lp(b = 12))
         val card = Ui.card(c)
         text = Ui.text(c, "", 14f, Ui.TEXT2).apply { typeface = Typeface.MONOSPACE; setTextIsSelectable(true) }
         scroll = Ui.scroll(c, text)
@@ -123,74 +184,4 @@ class LogScreen(a: MainActivity) : Screen(a) {
     }
 
     override fun onShow() = load()
-}
-
-/** Réglage du bouton rotatif : on tourne, l'appli retient les codes reçus. */
-class KnobScreen(a: MainActivity) : Screen(a) {
-    override val title = tr("Bouton rotatif")
-    private lateinit var info: TextView
-    private lateinit var last: TextView
-    private var capture: String? = null
-
-    override fun build(): View {
-        val root = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
-        root.setPadding(Ui.u(40), Ui.u(20), Ui.u(40), Ui.u(20))
-        info = Ui.text(c, "", 20f, Ui.TEXT2).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.2f) }
-        root.addView(info, Ui.lp(Ui.MATCH, Ui.WRAP))
-        last = Ui.text(c, "—", 60f, Ui.TEXT, Ui.CHIFFRE)
-        root.addView(last, Ui.lp(Ui.WRAP, Ui.WRAP, t = 20))
-        val row = Ui.horizontal(c, Gravity.CENTER)
-        row.addView(Ui.button(c, tr("Tourner à gauche"), Ui.Style.SECONDARY, height = 60) { ask("left") }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
-        row.addView(Ui.button(c, tr("Tourner à droite"), Ui.Style.SECONDARY, height = 60) { ask("right") }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
-        row.addView(Ui.button(c, tr("Appuyer"), Ui.Style.SECONDARY, height = 60) { ask("press") }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
-        row.addView(Ui.button(c, tr("Par défaut"), Ui.Style.GHOST, height = 60) {
-            a.prefs.knobLeft = -1; a.prefs.knobRight = -1; a.prefs.knobPress = -1
-            refresh()
-        })
-        root.addView(row, Ui.lp(t = 30))
-        refresh()
-        return root
-    }
-
-    private fun ask(which: String) {
-        capture = which
-        info.text = tr("Faites maintenant l'action « %s » sur le bouton du robot…", when (which) {
-            "left" -> tr("tourner à gauche")
-            "right" -> tr("tourner à droite")
-            else -> tr("appuyer")
-        })
-        a.knobListener = { e -> onKey(e) }
-    }
-
-    private fun onKey(e: KeyEvent) {
-        last.text = KeyEvent.keyCodeToString(e.keyCode).removePrefix("KEYCODE_")
-        when (capture) {
-            "left" -> a.prefs.knobLeft = e.keyCode
-            "right" -> a.prefs.knobRight = e.keyCode
-            "press" -> a.prefs.knobPress = e.keyCode
-        }
-        capture = null
-        a.knobListener = null
-        refresh()
-    }
-
-    private fun refresh() {
-        fun name(k: Int, def: String) = if (k < 0) tr("%s (par défaut)", def) else KeyEvent.keyCodeToString(k).removePrefix("KEYCODE_")
-        info.text = tr("Gauche : %s\nDroite : %s\nAppui : %s\n\nLes molettes (défilement) sont aussi reconnues automatiquement.",
-            name(a.prefs.knobLeft, "DPAD_LEFT"), name(a.prefs.knobRight, "DPAD_RIGHT"), name(a.prefs.knobPress, "DPAD_CENTER"))
-    }
-
-    override fun onHide() {
-        a.knobListener = null
-    }
-
-    override fun onKnob(delta: Int): Boolean {
-        last.text = if (delta > 0) "→" else "←"
-        return true
-    }
-
-    override fun onKnobPress(): Boolean {
-        last.text = "●"
-        return true
-    }
 }

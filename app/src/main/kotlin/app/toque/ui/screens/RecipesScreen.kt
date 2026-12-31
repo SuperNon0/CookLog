@@ -316,8 +316,10 @@ class RecipesScreen(
         arrivee = true
     }
 
+    private val defileur by lazy { app.toque.ui.Defileur(grid) }
+
     override fun onKnob(delta: Int): Boolean {
-        grid.smoothScrollBy(delta * Ui.u(240), 150)
+        defileur.avancer(delta * Ui.u(120))
         return true
     }
 

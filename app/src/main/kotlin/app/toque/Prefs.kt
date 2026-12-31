@@ -223,6 +223,15 @@ class Prefs(context: Context) {
             p.edit().putString("knobStandby", v).commit()
         }
 
+    /** Son choisi pour un moment ([Sounds.Kind.file]) ; vide : celui de l'appli, ou le fichier personnel s'il y en a un. */
+    fun soundChoice(file: String): String = p.getString("son.$file", "") ?: ""
+    fun setSoundChoice(file: String, choice: String) { p.edit().putString("son.$file", choice).commit() }
+
+    /** « Mon frigo » : retiré à la demande de Noë, gardé dans le code. Mettre true pour le remettre. */
+    var fridge: Boolean
+        get() = p.getBoolean("fridge", false)
+        set(v) { p.edit().putBoolean("fridge", v).commit() }
+
     /** Petit son à chaque appui sur un bouton (si les sons sont activés). */
     var keySound: Boolean
         get() = p.getBoolean("keySound", true)

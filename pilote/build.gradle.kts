@@ -16,8 +16,8 @@ android {
         targetSdk = 28
         // À augmenter dès que le pilotage change : sinon la mise à jour intégrée garde l'ancien pilote.
         // PilotVersionTest le vérifie avec pilote/versions.txt.
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
 
     signingConfigs {

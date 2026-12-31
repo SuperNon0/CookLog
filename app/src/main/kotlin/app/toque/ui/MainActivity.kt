@@ -17,6 +17,8 @@ import android.widget.TextView
 import app.toque.Prefs
 import app.toque.Sounds
 import app.toque.core.machine.RootShell
+import app.toque.core.cooking.HotBowl
+import app.toque.core.machine.SettleTimer
 import app.toque.core.ring.KnobDebounce
 import app.toque.recipes.FileImport
 import app.toque.ToqueApp
@@ -81,6 +83,9 @@ class MainActivity : Activity() {
     private var lastWeightG = Int.MIN_VALUE
     /** Poids en attente de confirmation : un changement ne réveille qu'après deux lectures d'accord. */
     private var pendingWeightG = Int.MIN_VALUE
+    private var pendingFrames = 0L
+    /** Temps que met le poids à se poser (page Diagnostic et journal). */
+    val scaleSettle = SettleTimer()
     private var lastLidOpen: Boolean? = null
     /** Son « compte » : il part quand il reste sa durée, pour finir pile avec le programme. */
     private val endCue = EndCue()
@@ -251,6 +256,42 @@ class MainActivity : Activity() {
         ringCard = card
     }
 
+    // ------------------------------------------------------------------ bol chaud
+    val hotBowl = HotBowl()
+    private var hotCard: View? = null
+    private val hotTimeout = Runnable { hideHotBowl() }
+
+    /** « Attention, bol chaud » : en haut de l'écran, sans rien bloquer. Un appui le ferme. */
+    private fun showHotBowl(s: Snapshot) {
+        hideHotBowl()
+        val card = Ui.horizontal(this, Gravity.CENTER_VERTICAL)
+        card.background = Ui.round(Ui.SURFACE, Ui.R_FEUILLE, Ui.WARN, 2f)
+        card.elevation = Ui.uf(24f)
+        card.setPadding(Ui.u(16), Ui.u(12), Ui.u(26), Ui.u(12))
+        val badge = Ui.badge(this, Icon.Kind.FLAME, Ui.WARN, Ui.WARN_SOFT, 44)
+        card.addView(badge, LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(14) })
+        val texts = Ui.vertical(this)
+        texts.addView(Ui.title(this, tr("Attention, bol chaud"), 22f))
+        texts.addView(Ui.text(this, if (s.bowlDetected) tr("%d °C : prenez-le par la poignée.", s.actualTempC) else tr("Prenez-le par la poignée."), 15.5f, Ui.TEXT2))
+        card.addView(texts)
+        card.isClickable = true
+        card.tap { hideHotBowl() }
+        val lp = Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        // Sous le bandeau d'un minuteur qui sonne.
+        lp.topMargin = Ui.u(if (ringCard != null) 100 else 12)
+        root.addView(card, lp)
+        hotCard = card
+        Anim.arriver(card)
+        Anim.gonfler(badge.getChildAt(0))
+        main.postDelayed(hotTimeout, 9_000)
+    }
+
+    private fun hideHotBowl() {
+        main.removeCallbacks(hotTimeout)
+        hotCard?.let { root.removeView(it) }
+        hotCard = null
+    }
+
     // ------------------------------------------------------------------ reprise après une coupure
 
     /** Une cuisson coupée en route : on propose de la finir, on ne relance jamais tout seul. */
@@ -367,9 +408,11 @@ class MainActivity : Activity() {
     lateinit var sounds: Sounds
         private set
     private var toastView: View? = null
-    private var lastKnobMs = 0L
     /** Crans parasites de la molette tournée vite (voir [KnobDebounce]). */
-    private val knobFilter = KnobDebounce()
+    val knobFilter = KnobDebounce()
+    /** Crans pas encore montrés : appliqués ensemble à la prochaine image, aucun n'est perdu. */
+    private var knobSteps = 0
+    private val knobFlush = Runnable { flushKnob() }
     var knobListener: ((KeyEvent) -> Unit)? = null
 
     val prefs: Prefs get() = app.prefs
@@ -428,7 +471,7 @@ class MainActivity : Activity() {
         }, 4_000)
 
         KnobLight.log = { m -> app.log.write("molette", m) }
-        sounds = Sounds(this, app.log)
+        sounds = Sounds(this, prefs, app.log)
         sounds.load()
         main.post(timerTick)
         Ui.tapSound = { if (prefs.sound && prefs.keySound) sounds.play(Sounds.Kind.TAP) }
@@ -498,13 +541,6 @@ class MainActivity : Activity() {
         open(reopen ?: Section.HOME)
     }
 
-    /** Applique la langue choisie dans les réglages : l'interface est reconstruite, on revient aux réglages. */
-    fun applyLanguage() {
-        I18n.select(I18n.resolve(prefs.language, Locale.getDefault().language).code)
-        reopenSection = Section.SETTINGS
-        recreate()
-    }
-
     /** Applique le thème choisi : l'interface est reconstruite, on revient aux réglages. */
     fun applyTheme() {
         reopenSection = Section.SETTINGS
@@ -547,16 +583,22 @@ class MainActivity : Activity() {
         // Un changement n'est réel que confirmé par la lecture suivante : un pic d'un instant (trame
         // parasite, issue #2) ne réveille jamais l'écran, même si sa valeur a l'air réaliste.
         val w = s.weightG
+        if (s.hasSample && !s.busy) scaleSettle.feed(android.os.SystemClock.elapsedRealtime(), w)?.let {
+            app.log.write("balance", "${if (it.grams > 0) "+" else ""}${it.grams} g, chiffre posé en ${it.ms} ms")
+        }
         var weighing = false
         when {
             lastWeightG == Int.MIN_VALUE -> lastWeightG = w
             kotlin.math.abs(w - lastWeightG) >= WAKE_WEIGHT_G -> {
-                if (pendingWeightG != Int.MIN_VALUE && kotlin.math.abs(w - pendingWeightG) < WAKE_WEIGHT_G) {
+                if (pendingWeightG != Int.MIN_VALUE && s.rxFrames == pendingFrames) {
+                    // Le même message de la base, montré deux fois : ce n'est pas une confirmation.
+                } else if (pendingWeightG != Int.MIN_VALUE && kotlin.math.abs(w - pendingWeightG) < WAKE_WEIGHT_G) {
                     weighing = true
                     lastWeightG = w
                     pendingWeightG = Int.MIN_VALUE
                 } else {
                     pendingWeightG = w // à confirmer par la lecture suivante
+                    pendingFrames = s.rxFrames
                 }
             }
             else -> {
@@ -565,6 +607,8 @@ class MainActivity : Activity() {
                 lastWeightG = w
             }
         }
+        if (hotBowl.feed(android.os.SystemClock.elapsedRealtime(), s)) showHotBowl(s)
+        if (!hotBowl.hot || s.running) hideHotBowl()
         val lid = lastLidOpen != null && lastLidOpen != s.lidOpen
         lastLidOpen = s.lidOpen
         when {
@@ -730,6 +774,9 @@ class MainActivity : Activity() {
 
     /** [sens] : 1 on avance, -1 on revient, 0 on change de partie. */
     private fun show(s: Screen, sens: Int = 0) {
+        // Des crans tournés sur la page d'avant ne règlent rien sur celle-ci.
+        knobSteps = 0
+        root.removeCallbacks(knobFlush)
         content.removeAllViews()
         val v = s.view
         (v.parent as? FrameLayout)?.removeView(v)
@@ -786,20 +833,46 @@ class MainActivity : Activity() {
             val left = prefs.knobLeft.let { if (it >= 0) it == k else k == KeyEvent.KEYCODE_DPAD_LEFT }
             val right = prefs.knobRight.let { if (it >= 0) it == k else k == KeyEvent.KEYCODE_DPAD_RIGHT }
             val press = isKnobPress(k)
+            // Bouton gardé enfoncé : Android répète l'appui, qui ferait démarrer puis mettre en pause.
+            if ((left || right || press) && event.repeatCount > 0) return true
             val s = current
             if (s != null && currentFocus !is android.widget.EditText) {
                 if (left || right) {
-                    val steps = knobFilter.feed(if (right) 1 else -1, event.eventTime)
-                    if (steps == 0) return true
-                    var handled = false
-                    repeat(kotlin.math.abs(steps)) { handled = s.onKnob(if (steps > 0) 1 else -1) || handled }
-                    if (handled) return true
+                    turnKnob(knobFilter.feed(if (right) 1 else -1, event.eventTime))
+                    return true
                 }
-                if (press && s.onKnobPress()) return true
+                if (press) {
+                    // Les derniers crans d'abord : l'appui porte sur la valeur choisie.
+                    flushKnob()
+                    if (s.onKnobPress()) return true
+                }
             }
         }
         return super.dispatchKeyEvent(event)
     }
+
+    /**
+     * Tournée vite, la molette envoie plusieurs crans par image : ils s'additionnent et l'écran ne se
+     * redessine qu'une fois. Sans cela, l'écran prenait du retard sur la main.
+     */
+    private fun turnKnob(steps: Int) {
+        if (steps == 0) return
+        // Demi-tour dans la même image : les deux sens comptent, ils ne s'annulent pas.
+        if (knobSteps * steps < 0) flushKnob()
+        if (knobSteps == 0) root.postOnAnimation(knobFlush)
+        knobSteps += steps
+    }
+
+    private fun flushKnob() {
+        val n = knobSteps
+        knobSteps = 0
+        root.removeCallbacks(knobFlush)
+        val s = current ?: return
+        // Page sans réglage à la molette : elle la fait défiler.
+        if (n != 0 && !s.onKnob(n)) defileur.sur(s.view)?.avancer(n * Ui.u(90))
+    }
+
+    private val defileur = Defileur.Page()
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (preparing) return super.dispatchGenericMotionEvent(event)
@@ -811,10 +884,10 @@ class MainActivity : Activity() {
         if (event.action == MotionEvent.ACTION_SCROLL) {
             // Encodeur rotatif (AXIS_SCROLL) ou molette (AXIS_VSCROLL)
             val v = event.getAxisValue(AXIS_SCROLL).let { if (it == 0f) -event.getAxisValue(MotionEvent.AXIS_VSCROLL) else it }
-            val now = System.currentTimeMillis()
-            if (v != 0f && now - lastKnobMs > 40) {
-                lastKnobMs = now
-                if (current?.onKnob(if (v > 0) 1 else -1) == true) return true
+            if (v != 0f && overlay.visibility != View.VISIBLE) {
+                // Un évènement peut porter plusieurs crans : tous comptent.
+                repeat(Math.round(kotlin.math.abs(v)).coerceIn(1, 20)) { turnKnob(knobFilter.feed(if (v > 0) 1 else -1, event.eventTime)) }
+                return true
             }
         }
         return super.dispatchGenericMotionEvent(event)

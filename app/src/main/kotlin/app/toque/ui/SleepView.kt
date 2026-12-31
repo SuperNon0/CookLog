@@ -35,13 +35,14 @@ class SleepView(private val a: MainActivity) : FrameLayout(a) {
         val h = now.get(Calendar.HOUR_OF_DAY)
         val timers = k.timers.list
         // La nuit, un minuteur qui tourne laisse l'heure affichée.
-        val black = !a.prefs.sleepClock || ((h >= 23 || h < 7) && timers.isEmpty())
+        val black = !a.prefs.sleepClock || ((h >= 23 || h < 7) && timers.isEmpty() && !a.hotBowl.hot)
         box.visibility = if (black) View.GONE else View.VISIBLE
         a.window.attributes = a.window.attributes.apply { screenBrightness = if (black) 0f else DIM }
         if (black) return
         clock.text = MainActivity.clock(now.timeInMillis)
         date.text = SimpleDateFormat(tr("EEEE d MMMM"), I18n.locale).format(Date(now.timeInMillis)).replaceFirstChar { it.uppercaseChar() }
         val text = ArrayList<String>()
+        if (a.hotBowl.hot) text += tr("Attention, bol chaud")
         for (t in timers) text += t.label + " · " + when (t.state) {
             KitchenTimer.State.PAUSED -> tr("En pause")
             // Rafraîchi toutes les 10 s : des secondes seraient fausses.

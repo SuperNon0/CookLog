@@ -172,6 +172,7 @@ class CapturesFrigo : Captures() {
             p.language = "fr"
             app.toque.core.i18n.I18n.select("fr")
             p.robot = "smart"
+            p.fridge = true
             p.guidedRecipe = ""
         }
         samples(a)
@@ -697,7 +698,7 @@ class CapturesStyle : Captures() {
             champ(r, "page").set(r, pages.indexOfFirst { p -> champ(p!!, "title").get(p) == page })
             r.javaClass.getDeclaredMethod("renderMenu").apply { isAccessible = true }.invoke(r)
             if (nom == "2-synchro") {
-                (champ(r, "syncText").get(r) as android.widget.TextView).text = app.toque.core.i18n.tr("Synchronisation en cours… (quelques minutes)")
+                (champ(r, "syncText").get(r) as android.widget.TextView).text = app.toque.core.i18n.tr("Synchronisation en cours… La première fois dure 15 à 30 minutes ; les recettes arrivent au fur et à mesure.")
                 shot(a, "$theme-style-$nom") { champ(r, "syncLogo").get(r) as View }
             } else shot(a, "$theme-style-$nom")
         }
@@ -886,5 +887,103 @@ class CapturesNouveautes : Captures() {
         call(a, "resumeJob", k.tracker.interrupted!!.rest!!, k.tracker.interrupted!!.restOrigin!!)
         idle()
         org.junit.Assert.assertEquals(at, (a.current as app.toque.ui.screens.CookScreen).index)
+    }
+}
+
+/** Demandes de Noë après l'essai sur le robot (2026-12-31) : molette, sons, barre, diagnostic, bol chaud. */
+class CapturesRetours : Captures() {
+    private fun smart(theme: String = "dark") = activity { p ->
+        p.theme = theme; p.robot = "smart"; p.guidedRecipe = ""
+    }
+    private fun champ(o: Any, nom: String) = o.javaClass.getDeclaredField(nom).apply { isAccessible = true }
+    private fun texte(o: Any, nom: String) = (champ(o, nom).get(o) as android.widget.TextView).text.toString()
+    private fun cran(a: MainActivity, key: Int, at: Long) {
+        a.dispatchKeyEvent(android.view.KeyEvent(at, at, android.view.KeyEvent.ACTION_DOWN, key, 0))
+        a.dispatchKeyEvent(android.view.KeyEvent(at, at + 1, android.view.KeyEvent.ACTION_UP, key, 0))
+    }
+    private val droite = android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+    private val gauche = android.view.KeyEvent.KEYCODE_DPAD_LEFT
+    private fun page(a: MainActivity, titre: String) {
+        val r = a.current!!
+        val pages = champ(r, "pages").get(r) as List<*>
+        val n = pages.indexOfFirst { p -> champ(p!!, "title").get(p) == titre }
+        org.junit.Assert.assertTrue("page $titre", n >= 0)
+        champ(r, "page").set(r, n)
+        r.javaClass.getDeclaredMethod("renderMenu").apply { isAccessible = true }.invoke(r)
+    }
+    private fun textes(v: View): List<String> = if (!v.isShown) emptyList() else
+        listOfNotNull((v as? android.widget.TextView)?.text?.toString()) +
+            ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { textes(g.getChildAt(it)) } } ?: emptyList())
+
+    @Test fun moletteTresVite() {
+        val a = smart()
+        a.app.machine.preview(ready())
+        push(a, app.toque.ui.screens.KnobScreen(a))
+        var t = android.os.SystemClock.uptimeMillis()
+        // 200 crans à droite toutes les 5 ms, bien plus vite qu'une main, puis 120 à gauche.
+        repeat(200) { t += 5; cran(a, droite, t); if (it % 7 == 0) idle(16) }
+        t += 300
+        repeat(120) { t += 5; cran(a, gauche, t) }
+        idle(300)
+        org.junit.Assert.assertEquals("200", texte(a.current!!, "right"))
+        org.junit.Assert.assertEquals("120", texte(a.current!!, "left"))
+        t += 300; cran(a, android.view.KeyEvent.KEYCODE_ENTER, t); idle(100)
+        org.junit.Assert.assertEquals("1", texte(a.current!!, "press"))
+        shot(a, "retour-01-molette")
+    }
+
+    @Test fun reglages() {
+        val application = org.robolectric.RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(application.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = "nu.nav.bar" })
+        val a = smart()
+        a.app.machine.preview(ready())
+        shot(a, "retour-00-accueil")
+        org.junit.Assert.assertFalse("Mon frigo caché", textes(a.window.decorView).any { it.contains("frigo", true) })
+        a.open(app.toque.ui.Section.SETTINGS)
+        val vus = textes(a.window.decorView)
+        org.junit.Assert.assertFalse(vus.any { it.contains("Langue") || it == "Date et heure" })
+        org.junit.Assert.assertTrue(vus.contains("Afficher la barre du bas (Retour, Accueil)"))
+        shot(a, "retour-02-affichage")
+        page(a, "Molette"); shot(a, "retour-03-molette-reglages")
+        page(a, "Sons"); shot(a, "retour-04-sons")
+        push(a, app.toque.ui.screens.SoundsScreen(a))
+        shot(a, "retour-05-choisir-sons")
+        a.open(app.toque.ui.Section.SETTINGS)
+        push(a, app.toque.ui.screens.DiagnosticsScreen(a))
+        a.app.machine.preview(ready(weight = 412, temp = 31).copy(rxFrames = 1200))
+        shot(a, "retour-06-diagnostic")
+        a.app.log.write("essai", "ligne de journal")
+        push(a, app.toque.ui.screens.LogScreen(a))
+        shot(a, "retour-07-journal")
+    }
+
+    @Test fun bolChaud() {
+        val a = smart()
+        val job = ready(temp = 95).copy(jobActive = true, jobKind = "MANUAL", jobLabel = "Soupe", jobState = "RUNNING",
+            remainingMs = 2_000, totalMs = 300_000, elapsedMs = 298_000, jobSpeed = 2, jobTempLevel = 11, speedLevel = 2)
+        a.app.machine.preview(job); idle(500)
+        fun averti() = textes(a.window.decorView).contains("Attention, bol chaud")
+        org.junit.Assert.assertFalse("pas pendant la cuisson", averti())
+        a.app.machine.preview(ready(temp = 95)); idle(500)
+        org.junit.Assert.assertTrue(averti())
+        shot(a, "retour-08-bol-chaud", frames = 10)
+        idle(10_000)
+        org.junit.Assert.assertFalse("se ferme tout seul", averti())
+        org.junit.Assert.assertTrue("la pastille reste", textes(a.window.decorView).any { it.startsWith("Bol chaud") })
+        shot(a, "retour-09-pastille")
+        a.app.machine.preview(ready(temp = 94).copy(lidOpen = true)); idle(500)
+        org.junit.Assert.assertFalse("pas deux fois de suite", averti() && a.snapshot.actualTempC < 60)
+        a.app.machine.preview(ready(temp = 40)); idle(500)
+        org.junit.Assert.assertFalse(a.hotBowl.hot)
+        org.junit.Assert.assertFalse(averti())
+    }
+
+    @Test fun clair() {
+        val a = smart("light")
+        a.app.machine.preview(ready())
+        push(a, app.toque.ui.screens.KnobScreen(a))
+        shot(a, "retour-10-molette-clair")
+        push(a, app.toque.ui.screens.SoundsScreen(a))
+        shot(a, "retour-11-sons-clair")
     }
 }

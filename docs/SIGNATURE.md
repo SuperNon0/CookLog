@@ -80,9 +80,26 @@ bash outils/signer.sh ~/cle-cooklog/cooklog.p12
 Les fichiers signés sont dans `apk/`, rapide et prudente, avec leur liste `SHA256SUMS`. Si la signature
 échoue (mauvais mot de passe par exemple), les fichiers déjà signés restent en place. Installe-les avec `bash outils/installer.sh` (guide, étape 8).
 
-## À savoir
+## 4. Laisser GitHub fabriquer et signer
 
-- **Mise à jour depuis le robot** : elle prend les fichiers publiés sur GitHub. Aujourd'hui, l'action
-  « Publier une version » les signe avec la clé **publique** : Android les refusera sur un robot qui a ta
-  clé. Avant de fusionner dans `main`, il faut soit joindre à la version les fichiers signés chez toi, soit
-  donner la clé à l'action par les secrets du dépôt.
+À la place de l'étape 3, GitHub peut tout faire. Il faut lui confier la clé une fois, depuis la machine qui l'a :
+
+```
+bash outils/cle_github.sh ~/cle-cooklog/cooklog.p12
+```
+
+Le script vérifie la clé et le mot de passe sur place, puis les range dans les secrets de l'environnement
+`publication` du dépôt. GitHub les garde chiffrés, ne les montre plus, et ne les ouvre qu'à la branche `main`.
+Garde tes deux copies : on ne peut pas récupérer la clé depuis GitHub.
+
+Ensuite, chaque fusion dans `main` qui change `versionName` publie une version (`.github/workflows/release.yml`) :
+
+- les applis sont fabriquées dans une première étape, qui n'a pas accès à la clé ;
+- la deuxième les signe (`outils/signer_github.sh`) et compare l'empreinte à `outils/empreinte_cle.txt` ;
+- secret absent, autre clé ou clé publique : tout s'arrête et rien n'est publié.
+
+Sur le robot : **Réglages**, **Mises à jour**, **Rechercher une mise à jour**. Android refuse toute version
+signée avec une autre clé. Depuis un ordinateur : `bash outils/telecharger.sh`, puis `bash outils/installer.sh`.
+
+Qui peut modifier `main` peut publier une version signée : protège bien ton compte GitHub (double
+authentification).

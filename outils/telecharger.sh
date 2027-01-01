@@ -15,7 +15,7 @@ command -v curl >/dev/null || { echo "La commande curl manque (sous Ubuntu : sud
 case "$CANAL" in
   publique|stable)
     URL="https://api.github.com/repos/$DEPOT/releases/latest"
-    DAPK="$RACINE/apk"; SUITE="docs/SIGNATURE.md (seules les applis signées avec ta clé s'installent)" ;;
+    DAPK="$RACINE/apk"; SUITE="bash outils/installer.sh" ;;
   beta|bêta)
     URL="https://api.github.com/repos/$DEPOT/releases/tags/latest-beta"
     DAPK="$RACINE/apk/beta"; SUITE="docs/SIGNATURE.md (seules les applis signées avec ta clé s'installent)" ;;
@@ -46,6 +46,8 @@ for url in $(printf '%s' "$JSON" | grep -o '"browser_download_url": *"[^"]*"' | 
   case "$f" in
     *.apk) dest="$DAPK/$f" ;;
     *.zip) [ "$DAPK" = "$RACINE/apk" ] || continue; dest="$RACINE/modules/$f" ;;
+    # La liste change à chaque version : toujours reprise. installer.sh n'installe que ses fichiers.
+    SHA256SUMS) dest="$DAPK/$f"; rm -f "$dest" ;;
     *) continue ;;
   esac
   if [ -s "$dest" ]; then echo "  déjà là : $f"; continue; fi

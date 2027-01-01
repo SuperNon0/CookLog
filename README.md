@@ -169,9 +169,8 @@ La version **rapide** est compilée par Android avant la première ouverture (c'
 l'interface. La version **prudente** n'est jamais compilée : plus lente, mais à l'abri de ce
 problème.
 
-Les nouveautés passent d'abord par la branche **`beta`** : chaque push y publie une préversion de
-test que seul celui qui la demande installe (`bash outils/telecharger.sh beta`). Le détail est dans
-[docs/BETA.md](docs/BETA.md).
+Une version est publiée quand `versionName` change sur `main` : GitHub la fabrique, la signe avec la clé
+privée et la met dans **Releases**. Le détail est dans [docs/SIGNATURE.md](docs/SIGNATURE.md).
 
 Pour essayer l'éditeur de recettes web sans le robot (http://localhost:8099, code 123456 ; les
 recettes sont gardées dans le dossier donné ; ajoute `EDITEUR_LANG=es` ou `en` pour une autre

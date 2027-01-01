@@ -15,8 +15,9 @@ $SECTION
 
 ## Fichiers · Files
 
-* \`Camybrith-pilote-*.apk\` + \`Camybrith-$V-rapide.apk\` : l'appli (pilote moteur + interface) · the app (motor pilot + interface)
-* \`Camybrith-$V-prudente.apk\` : interface de secours, plus lente · fallback interface, slower
+* \`CookLog-pilote-*.apk\` + \`CookLog-$V-rapide.apk\` : l'appli (pilote moteur + interface) · the app (motor pilot + interface)
+* \`CookLog-$V-prudente.apk\` : interface de secours, plus lente · fallback interface, slower
+* \`SHA256SUMS\` : liste vérifiée par outils/installer.sh · list checked by outils/installer.sh
 * \`camybrith_animation.zip\` : animation de démarrage (module Magisk) · boot animation (Magisk module)
 * \`camybrith-assistant-claude.zip\` : assistant Claude qui guide l'installation · Claude assistant guiding the install
 NOTES

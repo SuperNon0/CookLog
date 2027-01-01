@@ -23,7 +23,6 @@ import app.toque.core.update.Release
 import app.toque.recipes.FileImport
 import app.toque.recipes.LidlSync
 import app.toque.recipes.OnlineSync
-import app.toque.recipes.WebEditor
 import app.toque.ui.Aide
 import app.toque.ui.Form
 import app.toque.ui.Icon
@@ -57,7 +56,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
     private var mode = a.prefs.mode
     private var syncing = false
 
-    private enum class Upd { IDLE, CHECKING, UP_TO_DATE, AVAILABLE, DOWNLOADING, INSTALLING, ERROR }
+    private enum class Upd { IDLE, CHECKING, UP_TO_DATE, NOTHING, AVAILABLE, DOWNLOADING, INSTALLING, ERROR }
     private val updater by lazy { Updater(a) }
     private lateinit var updText: TextView
     private lateinit var updButtons: LinearLayout
@@ -124,7 +123,6 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         display.addView(Ui.label(c, tr("Pendant la veille"), Ui.TEXT2, 12f), Ui.lp(t = 16, b = 8))
         display.addView(Ui.segmented(c, listOf(null to tr("Grande horloge"), null to tr("Écran noir")), if (a.prefs.sleepClock) 0 else 1, 44) { i -> a.prefs.sleepClock = i == 0 },
             Ui.lp(Ui.WRAP, Ui.WRAP))
-        display.addView(navBarRow(), Ui.lp(t = 20))
 
         // ---- Molette
         val knob = section(tr("Molette"), Icon.Kind.REVERSE)
@@ -176,7 +174,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
 
         // ---- Home Assistant
         val ha = section(tr("Home Assistant"), Icon.Kind.HOME,
-            tr("Envoie l'état du robot à Home Assistant en MQTT : état, programme, température, vitesse, poids, temps restant, couvercle, alerte. " + "Les capteurs apparaissent tout seuls (découverte MQTT). Lecture seule : rien ne peut démarrer le robot à distance."))
+            tr("Envoie l'état du robot à Home Assistant en MQTT : état, programme, température, vitesse, poids, temps restant, couvercle, alerte. " + "Les capteurs apparaissent tout seuls (découverte MQTT). Lecture seule : Home Assistant ne peut pas démarrer le robot."))
         var mqttOn = a.prefs.mqttEnabled
         ha.addView(toggle(tr("Envoyer l'état en MQTT"), mqttOn) { mqttOn = it })
         val mqttRow = Ui.horizontal(c)
@@ -277,50 +275,6 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             }.start()
         }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 10))
 
-        // ---- Éditeur de recettes web
-        val editor = section(tr("Éditeur de recettes"), Icon.Kind.BOOK,
-            tr("Écrivez vos recettes depuis un ordinateur, une tablette ou un téléphone sur le même réseau Wi-Fi : ouvrez l'adresse ci-dessous dans un navigateur et saisissez le code. Les recettes enregistrées arrivent dans l'appli, converties pour le Monsieur Cuisine Smart."))
-        val editorText = Ui.text(c, "", 17f, Ui.TEXT).apply { setLineSpacing(0f, 1.2f) }
-        val editorKey = Ui.text(c, "", 34f, Ui.ACCENT).apply { typeface = Ui.MONO; letterSpacing = 0.08f }
-        val editorQr = android.widget.ImageView(c).apply { visibility = View.GONE }
-        fun paintEditor() {
-            val urls = if (a.prefs.editorEnabled && WebEditor.running && WebEditor.error.isEmpty()) WebEditor.addresses() else emptyList()
-            editorText.text = when {
-                !a.prefs.editorEnabled -> tr("Éditeur arrêté")
-                WebEditor.error.isNotEmpty() -> tr("Démarrage impossible : %s", WebEditor.error)
-                !WebEditor.running -> tr("Démarrage…")
-                urls.isEmpty() -> tr("Aucun réseau : connectez le robot au Wi-Fi")
-                else -> tr("Scannez le QR code avec votre téléphone, ou ouvrez sur un appareil du même Wi-Fi :") + "\n" + urls.joinToString("\n")
-            }
-            editorKey.text = if (urls.isNotEmpty()) a.prefs.editorCode else ""
-            editorKey.visibility = if (urls.isNotEmpty()) View.VISIBLE else View.GONE
-            // Le QR code ouvre la page et porte la clé après « # » : elle ne part pas dans l'adresse.
-            val qr = urls.firstOrNull()?.let { Qr.bitmap(it + "/#k=" + a.prefs.editorCode, Ui.u(220)) }
-            editorQr.setImageBitmap(qr)
-            editorQr.visibility = if (qr != null) View.VISIBLE else View.GONE
-        }
-        val refresh = { view.post { paintEditor() }; Unit }
-        editor.addView(toggle(tr("Activer l'éditeur sur le réseau local"), a.prefs.editorEnabled) {
-            a.prefs.editorEnabled = it
-            paintEditor()
-            WebEditor.apply(a.app) { refresh() }
-        }, Ui.lp(t = 10))
-        paintEditor()
-        val editorRow = Ui.horizontal(c)
-        editorRow.addView(editorQr, LinearLayout.LayoutParams(Ui.u(220), Ui.u(220)).apply { rightMargin = Ui.u(20) })
-        val editorInfo = Ui.vertical(c)
-        editorInfo.addView(editorText)
-        editorInfo.addView(Ui.text(c, tr("Clé d'accès"), 13f, Ui.TEXT3), Ui.lp(t = 12))
-        editorInfo.addView(editorKey)
-        editorRow.addView(editorInfo, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        editor.addView(editorRow, Ui.lp(t = 10))
-        editor.addView(Ui.button(c, tr("Nouvelle clé"), Ui.Style.SECONDARY, Icon.Kind.SYNC, height = 52) {
-            a.prefs.newEditorCode()
-            paintEditor()
-        }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 10))
-        editor.addView(Ui.text(c, tr("Une nouvelle clé déconnecte les navigateurs déjà connectés. Après 10 mauvaises clés, l'accès se bloque une minute. Sur le réseau local, la clé circule en clair : n'activez l'éditeur que sur le Wi-Fi de la maison."),
-            14f, Ui.TEXT3).apply { setLineSpacing(0f, 1.1f) }, Ui.lp(t = 10))
-
         // ---- Mises à jour
         val updates = section(tr("Mises à jour"), Icon.Kind.INFO)
         updText = Ui.text(c, "", 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }
@@ -328,16 +282,13 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         updates.addView(attente(updLogo, updText))
         updButtons = Ui.horizontal(c)
         updates.addView(updButtons, Ui.lp(t = 12))
-        updates.addView(Aide.avec(c, toggle(tr("Recevoir les bêtas"), a.prefs.betaUpdates) { on ->
-            a.prefs.betaUpdates = on
-            a.prefs.lastUpdateCheck = 0L
-            if (upd != Upd.DOWNLOADING && upd != Upd.INSTALLING) { release = null; upd = Upd.IDLE; renderUpdate() }
-        }, tr("Versions de test, publiées avant les versions publiques. Elles peuvent contenir des erreurs : à réserver aux essais."), large = true), Ui.lp(t = 14))
         Updater.onInstallError = { msg -> updateFailed(msg) }
         renderUpdate()
 
         // ---- Outils
         val tools = section(tr("Outils"), Icon.Kind.SETTINGS)
+        tools.addView(navBarRow())
+        tools.addView(Ui.divider(c), Ui.lp(Ui.MATCH, Math.max(1, Ui.u(1)), t = 14, b = 6))
         tools.addView(link(tr("Diagnostic du moteur et de la balance")) { a.push(DiagnosticsScreen(a)) })
         tools.addView(link(tr("Journal")) { a.push(LogScreen(a)) })
         tools.addView(link(tr("Paramètres Android")) { a.openAndroidSettings() })
@@ -435,8 +386,17 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             right("lire", tr("Lire les recettes du dossier CookLog"))
             right("ecrire", tr("Créer et modifier des recettes"))
             right("etat", tr("Envoyer l'état du robot"))
-            right("piloter", tr("Ouvrir une recette sur le robot depuis RecipeLog"))
-            say(tr("Ces droits se règlent dans RecipeLog. Rien ne peut démarrer le moteur ni la chauffe à distance."), Ui.TEXT3, 14.5f)
+            right("piloter", tr("Recevoir les ordres de RecipeLog (ouvrir une recette, arrêter, relancer le robot…)"))
+            say(tr("Ces droits se règlent dans RecipeLog."), Ui.TEXT3, 14.5f)
+            box.addView(Ui.label(c, tr("Contrôle à distance"), Ui.TEXT2, 12f), Ui.lp(t = 18, b = 2))
+            if ("piloter" !in rights) say(tr("Pour l'utiliser, donnez d'abord à ce robot le droit de recevoir les ordres, dans les réglages CookLog de RecipeLog, puis synchronisez."), Ui.WARN, 15.5f, 6)
+            else {
+                val on = link.session.active
+                say(if (on) tr("Activé, encore %d min. Chaque utilisation remet 1 h.", link.session.leftMin)
+                    else tr("Coupé : aucun programme ne peut démarrer à distance. Activez-le ici ou acceptez la demande faite depuis RecipeLog ; il se coupe après 1 h sans usage."), Ui.TEXT2, 15.5f, 6)
+                box.addView(if (on) Ui.button(c, tr("Couper le contrôle à distance"), Ui.Style.DANGER, Icon.Kind.CLOSE, height = 52, textSize = 17f) { link.endRemote() }
+                    else Ui.button(c, tr("Activer le contrôle à distance"), Ui.Style.SECONDARY, Icon.Kind.LINK, height = 52, textSize = 17f) { link.startRemote() }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 10))
+            }
             val row = Ui.horizontal(c)
             row.addView(Ui.button(c, tr("Synchroniser"), Ui.Style.PRIMARY, Icon.Kind.SYNC, height = 56) { link.syncNow() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 12))
             row.addView(Ui.button(c, tr("Couper la liaison"), Ui.Style.GHOST, height = 56) {
@@ -515,25 +475,35 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         else tr("Compte à rebours : il part à %s s de la fin.").format(String.format("%.1f", ms / 1000.0))
     }
 
-    /** La barre Retour / Accueil ajoutée en bas de l'écran pendant l'installation : la montrer ou la cacher. */
+    /** La barre Retour / Accueil / Applis récentes : la cacher, la remettre, ouvrir son appli. */
     private fun navBarRow(): View {
         val bar = app.toque.NavBar(a, a.app.log)
         val box = Ui.vertical(c)
         fun paint() {
             box.removeAllViews()
-            if (!bar.installed) {
-                box.addView(Ui.text(c, tr("Barre du bas : elle n'est pas installée sur ce robot."), 15.5f, Ui.TEXT3))
-                return
-            }
-            box.addView(Aide.avec(c, toggle(tr("Afficher la barre du bas (Retour, Accueil)"), bar.shown) { on ->
+            val shown = bar.shown
+            box.addView(Aide.avec(c, Ui.label(c, tr("Barre du bas (Retour, Accueil, Applis récentes)"), Ui.TEXT2, 12f),
+                tr("Cachée, elle ne revient pas toute seule, même après un redémarrage. Sans elle, un appui long sur l'heure, en haut à droite, ouvre Retour, Accueil et Applis récentes.")))
+            fun set(on: Boolean) {
+                a.toast(if (on) tr("Remise de la barre…") else tr("Fermeture de la barre…"))
                 Thread {
                     val problem = bar.show(on)
                     box.post {
-                        if (problem != null) { a.toast(problem, Ui.WARN, refus = true); paint() }
+                        if (problem != null) a.toast(problem, Ui.WARN, refus = true)
                         else a.toast(if (on) tr("Barre affichée") else tr("Barre cachée. Appui long sur l'heure pour Retour et Accueil."), Ui.OK)
+                        paint()
                     }
                 }.start()
-            }, tr("Sans la barre, un appui long sur l'heure, en haut à droite, ouvre Retour, Accueil et Applis récentes."), large = true))
+            }
+            val row = Ui.horizontal(c)
+            row.addView(Ui.button(c, tr("Cacher la barre"), if (shown) Ui.Style.PRIMARY else Ui.Style.SECONDARY, Icon.Kind.CLOSE, height = 52, textSize = 17f) { set(false) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+            row.addView(Ui.button(c, tr("Remettre la barre"), if (shown) Ui.Style.SECONDARY else Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 17f) { set(true) }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+            if (bar.installed) row.addView(Ui.button(c, tr("Ouvrir son appli"), Ui.Style.GHOST, Icon.Kind.LINK, height = 52, textSize = 17f) {
+                val open = bar.settings()
+                if (open == null) a.toast(tr("Remettez d'abord la barre, puis ouvrez son appli."), Ui.WARN) else a.openOutside(open)
+            })
+            box.addView(row, Ui.lp(Ui.WRAP, Ui.WRAP, t = 4))
+            box.addView(Ui.text(c, if (shown) tr("En ce moment : affichée") else tr("En ce moment : cachée"), 15f, Ui.TEXT3), Ui.lp(t = 8))
         }
         paint()
         return box
@@ -729,9 +699,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
 
     // ------------------------------------------------------------------ mises à jour
 
-    /** Nom affiché d'une version : son numéro, ou « 1.4.2 bêta (6eb3b1d) » pour une bêta. */
-    private fun label(r: Release?): String =
-        if (r == null) "" else if (r.beta) tr("%s bêta (%s)", r.version, r.commit.take(7)) else r.version
+    private fun label(r: Release?): String = r?.version.orEmpty()
 
     private fun renderUpdate() {
         val r = release
@@ -741,6 +709,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
             Upd.IDLE -> installed + "\n" + tr("Les nouvelles versions sont publiées sur GitHub.")
             Upd.CHECKING -> installed + "\n" + tr("Recherche sur GitHub…")
             Upd.UP_TO_DATE -> installed + "\n" + tr("CookLog est à jour.")
+            Upd.NOTHING -> installed + "\n" + tr("La recherche fonctionne, mais aucune version n'est encore publiée sur GitHub : il n'y a rien à installer d'ici. Pour l'instant, les nouvelles versions s'installent depuis l'ordinateur.")
             Upd.AVAILABLE -> installed + "\n" + tr("Nouvelle version disponible : %s", label(r)) + notes(r)
             Upd.DOWNLOADING -> tr("Téléchargement de la version %s… %d %%", label(r), updPercent)
             Upd.INSTALLING -> tr("Installation de la version %s… Le robot va redémarrer tout seul, puis CookLog se rouvre.", label(r))
@@ -749,7 +718,7 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         refreshLogos()
         updButtons.removeAllViews()
         when (upd) {
-            Upd.IDLE, Upd.UP_TO_DATE, Upd.ERROR ->
+            Upd.IDLE, Upd.UP_TO_DATE, Upd.NOTHING, Upd.ERROR ->
                 updButtons.addView(Ui.button(c, tr("Rechercher une mise à jour"), Ui.Style.PRIMARY, Icon.Kind.SYNC, height = 58) { checkUpdate() })
             Upd.AVAILABLE -> {
                 updButtons.addView(Ui.button(c, tr("Installer la version %s", label(r)), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 58) { installUpdate() },
@@ -789,10 +758,10 @@ class SettingsScreen(a: MainActivity) : Screen(a) {
         renderUpdate()
         Thread {
             try {
-                val r = updater.check(a.prefs.betaUpdates)
+                val found = updater.check()
                 view.post {
-                    release = r
-                    upd = if (r != null) Upd.AVAILABLE else Upd.UP_TO_DATE
+                    release = found.newer
+                    upd = if (found.newer != null) Upd.AVAILABLE else if (found.published) Upd.UP_TO_DATE else Upd.NOTHING
                     renderUpdate()
                     if (upd == Upd.AVAILABLE) installUpdate()
                 }

@@ -413,7 +413,7 @@ object Cookidoo {
 
     private val UNITS = listOf(
         "c. à soupe", "c. à café", "c.à.s.", "c.à.c.", "cuil. à soupe", "cuil. à café",
-        "kg", "g", "ml", "cl", "dl", "l", "pincées", "pincée", "gousses", "gousse", "brins", "brin",
+        "kg", "g", "ml", "cl", "dl", "l", "L", "cc", "cs", "pièces", "pièce", "pincées", "pincée", "gousses", "gousse", "brins", "brin",
         "tranches", "tranche", "feuilles", "feuille", "boîtes", "boîte", "sachets", "sachet", "filet", "noix", "botte",
     )
 

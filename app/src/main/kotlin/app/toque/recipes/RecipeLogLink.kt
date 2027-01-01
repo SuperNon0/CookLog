@@ -6,15 +6,21 @@ import android.os.SystemClock
 import app.toque.Prefs
 import app.toque.ToqueApp
 import app.toque.core.i18n.tr
+import app.toque.core.machine.RootShell
 import app.toque.core.machine.Snapshot
+import app.toque.core.machine.Verdict
 import app.toque.core.recipelog.RlClient
 import app.toque.core.recipelog.RlDraft
 import app.toque.core.recipelog.RlException
 import app.toque.core.recipelog.RlHttps
+import app.toque.core.recipelog.RlGuard
+import app.toque.core.recipelog.RlIngredients
+import app.toque.core.recipelog.RlKnown
 import app.toque.core.recipelog.RlLinkState
 import app.toque.core.recipelog.RlOrder
 import app.toque.core.recipelog.RlRecipes
 import app.toque.core.recipelog.RlResult
+import app.toque.core.recipelog.RlSession
 import app.toque.core.recipelog.RlSite
 import app.toque.core.recipelog.RlState
 import app.toque.core.recipelog.RlStore
@@ -22,15 +28,15 @@ import app.toque.core.recipelog.RlSync
 import app.toque.core.recipelog.RlTransport
 import app.toque.core.recipelog.RlUpdate
 import app.toque.core.recipes.Recipe
+import app.toque.update.Updater
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
- * Liaison avec le site RecipeLog : copie hors ligne des recettes, écriture, état du robot et ordre
- * « Ouvrir sur le robot ». C'est toujours le robot qui appelle. Rien ici ne démarre le moteur ni la
- * chauffe : un ordre inconnu de cette version est refusé.
+ * Liaison avec le site RecipeLog : copie hors ligne des recettes, écriture, état du robot et ordres
+ * venus du site. C'est toujours le robot qui appelle. Un démarrage à distance exige une session
+ * acceptée devant le robot, les garde-fous de [RlGuard] et un compte à rebours (voir ui/Distance) ;
+ * un ordre inconnu de cette version est refusé.
  */
 class RecipeLogLink(private val app: ToqueApp) {
     /** Demande de liaison affichée dans les réglages. */
@@ -43,6 +49,22 @@ class RecipeLogLink(private val app: ToqueApp) {
         /** Rien n'est perdu : [draft] est gardé sur le robot. */
         class Kept(val draft: RlDraft, val message: String) : Saved()
     }
+
+    /** Ce que le contrôle à distance demande à l'écran. Appelé du fil principal. */
+    interface RemoteUi {
+        /** [done] reçoit une seule réponse, parfois longtemps après (demande acceptée, fin du compte à rebours). */
+        fun order(o: RlOrder, recipe: Recipe?, leftMs: Long, done: (RlResult) -> Unit)
+        /** Ferme la demande ou le compte à rebours en cours, s'il y en a un. */
+        fun cancel(why: String? = null)
+        fun notice(text: String, problem: Boolean = false)
+    }
+
+    /** Posé par l'interface affichée. */
+    @Volatile var remote: RemoteUi? = null
+    /** Contrôle à distance accepté devant le robot. */
+    val session = RlSession { SystemClock.elapsedRealtime() }
+    private val version = try { app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty() } catch (_: Exception) { "" }
+    private val openedAt = SystemClock.elapsedRealtime()
 
     val store by lazy { RlStore(File(app.filesDir, "recipelog")) }
     private val prefs: Prefs get() = app.prefs
@@ -70,6 +92,21 @@ class RecipeLogLink(private val app: ToqueApp) {
     val canWrite: Boolean get() = linked && "ecrire" in prefs.recipelogRights
     val siteName: String get() = prefs.recipelogName.ifEmpty { RlSite.parse(prefs.recipelogSite)?.name ?: "" }
 
+    val canPilot: Boolean get() = linked && !cut && "piloter" in prefs.recipelogRights
+
+    fun startRemote() {
+        session.start()
+        app.log.write("recipelog", "contrôle à distance activé")
+        changed()
+    }
+
+    fun endRemote() {
+        if (session.active) app.log.write("recipelog", "contrôle à distance coupé")
+        session.stop()
+        remote?.cancel(tr("Contrôle à distance coupé"))
+        changed()
+    }
+
     fun onChange(l: () -> Unit): () -> Unit {
         listeners += l
         return { listeners -= l }
@@ -89,6 +126,7 @@ class RecipeLogLink(private val app: ToqueApp) {
         val gen = ++generation
         unsubscribe?.invoke()
         unsubscribe = null
+        session.stop()
         cut = false
         problem = ""
         synchronized(wake) { wake.notifyAll() }
@@ -116,7 +154,7 @@ class RecipeLogLink(private val app: ToqueApp) {
         if (gen != generation) return
         val message = e.message ?: e.javaClass.simpleName
         if (message != problem) app.log.write("recipelog", "$what : $message")
-        if (e is RlException && e.keyCut) cut = true
+        if (e is RlException && e.keyCut) { cut = true; session.stop() }
         problem = message
         changed()
     }
@@ -203,6 +241,7 @@ class RecipeLogLink(private val app: ToqueApp) {
             syncAsked = false
             val ok = sync(gen)
             if (gen != generation) return
+            if (ok) ingredients(gen)
             val wait = if (ok) SYNC_EVERY_MS else maxOf(retry, askedWaitMs)
             retry = if (ok) 60_000L else (retry * 2).coerceAtMost(SYNC_EVERY_MS)
             val end = SystemClock.elapsedRealtime() + wait
@@ -231,6 +270,7 @@ class RecipeLogLink(private val app: ToqueApp) {
             if (gen != generation) return false
             prefs.recipelogName = me.siteName
             prefs.recipelogRights = me.rights
+            if ("piloter" !in me.rights) session.stop()
             val r = RlSync(c, store, { app.recipes.ids().mapNotNull { RlRecipes.siteId(it) }.toSet() }, { up, gone -> if (gen == generation) publish(up, gone) }).run()
             if (gen != generation) return false
             cut = false
@@ -248,6 +288,22 @@ class RecipeLogLink(private val app: ToqueApp) {
             changed()
         }
     }
+
+    /** Liste des ingrédients du site, pour la saisie ; sans elle, ceux des recettes gardées suffisent. */
+    private fun ingredients(gen: Int) {
+        try {
+            val list = client(gen)?.ingredients() ?: return
+            if (gen == generation && list != store.ingredients) store.ingredients = list
+        } catch (e: Exception) {
+            app.log.write("recipelog", "ingrédients : ${e.message}")
+        }
+    }
+
+    /** Ingrédients à proposer pendant la saisie (lit des fichiers : hors du fil principal). */
+    fun knownIngredients(): List<RlKnown> =
+        RlIngredients.merge(RlIngredients.known(store.ingredients), RlIngredients.fromRecipes(store.ids().mapNotNull { store.get(it) }))
+
+    fun units(): List<Pair<String, String>> = RlIngredients.units(store.ingredients).ifEmpty { RlIngredients.UNITS.map { it.first to tr(it.second) } }
 
     private fun publish(up: List<Recipe>, gone: List<String>) {
         if (gone.isNotEmpty()) app.recipes.remove(gone.map { RlRecipes.appId(it) }, rebuild = false)
@@ -341,7 +397,7 @@ class RecipeLogLink(private val app: ToqueApp) {
             if (cut || "etat" !in prefs.recipelogRights) continue
             val c = cookingNow()
             val status = RlState.status(s, c)
-            val key = "$status ${c?.recipe?.id} ${c?.step}"
+            val key = "$status ${c?.recipe?.id} ${c?.step} ${session.active}"
             val now = SystemClock.elapsedRealtime()
             val every = maxOf(if (s.busy) 5_000L else 60_000L, backoff)
             // Un changement (début, pause, alerte, étape) part sans attendre, deux secondes au moins après le précédent envoi.
@@ -351,7 +407,7 @@ class RecipeLogLink(private val app: ToqueApp) {
             lastKey = key
             try {
                 val program = app.launchedProgram?.takeIf { it.first == s.jobLabel }?.second
-                val orders = client(gen)?.state(RlState.payload(s, c, program, System.currentTimeMillis())) ?: return
+                val orders = client(gen)?.state(RlState.payload(s, c, program, System.currentTimeMillis(), session.leftMs, version)) ?: return
                 backoff = 0L
                 if (gen == generation && "piloter" in prefs.recipelogRights) for (o in orders) handle(gen, o, now)
             } catch (e: Exception) {
@@ -384,13 +440,39 @@ class RecipeLogLink(private val app: ToqueApp) {
     }
 
     private val orderLock = Any()
+    /** Ordres en attente d'une réponse devant le robot : reçus de nouveau, ils ne repartent pas. */
+    private val waiting = HashSet<String>()
 
     /** Traite un ordre une seule fois, même reçu par les deux chemins, et répond à RecipeLog. */
-    private fun handle(gen: Int, o: RlOrder, receivedAt: Long) = synchronized(orderLock) {
-        val r = store.resultOf(o.id) ?: execute(o, receivedAt).also {
-            store.setResult(o.id, it)
-            app.log.write("recipelog", "ordre ${o.type} : ${it.key} ${it.message}")
+    private fun handle(gen: Int, o: RlOrder, receivedAt: Long) {
+        val known = synchronized(orderLock) {
+            if (o.id in waiting) return
+            store.resultOf(o.id).also { if (it == null) waiting += o.id }
         }
+        if (known != null) { send(gen, o, known); return }
+        // Chacun son fil : un arrêt n'attend pas la fin d'une demande ou d'un compte à rebours.
+        thread("recipelog-ordre") {
+            try {
+                execute(gen, o, receivedAt)
+            } catch (e: Exception) {
+                app.log.crash("recipelog", e)
+                finish(gen, o, RlResult.refused(tr("Erreur inattendue : %s", e.message)))
+            }
+        }
+    }
+
+    /** Enregistre la réponse, puis l'envoie : après une relance de l'appli, l'ordre n'est pas refait. */
+    private fun finish(gen: Int, o: RlOrder, r: RlResult) {
+        synchronized(orderLock) {
+            if (!waiting.remove(o.id)) return
+            store.setResult(o.id, r)
+        }
+        if (r.key == RlResult.OK.key) session.use()
+        app.log.write("recipelog", "ordre ${o.type} : ${r.key} ${r.message}")
+        send(gen, o, r)
+    }
+
+    private fun send(gen: Int, o: RlOrder, r: RlResult) {
         try {
             if (gen == generation) client(gen)?.result(o.id, r)
         } catch (e: Exception) {
@@ -398,10 +480,50 @@ class RecipeLogLink(private val app: ToqueApp) {
         }
     }
 
-    private fun execute(o: RlOrder, receivedAt: Long): RlResult {
-        fun expired() = SystemClock.elapsedRealtime() - receivedAt >= o.expiresInMs
-        if (expired()) return RlResult.EXPIRED
-        if (o.type != "ouvrir") return RlResult.refused(tr("Cette version de CookLog ne sait pas faire cela à distance."))
+    /** Dans le fil de l'ordre. Ce qui touche à la machine ou à l'écran passe par le fil principal. */
+    private fun execute(gen: Int, o: RlOrder, receivedAt: Long) {
+        fun left() = o.expiresInMs - (SystemClock.elapsedRealtime() - receivedAt)
+        fun done(r: RlResult) = finish(gen, o, r)
+        /** Réponse donnée depuis le fil principal. */
+        fun later(r: RlResult) { thread("recipelog-reponse") { finish(gen, o, r) } }
+        fun verdict(v: Verdict) = later(if (v.ok) RlResult.OK else RlResult.refused(v.message))
+        if (left() <= 0) return done(RlResult.EXPIRED)
+        when (o.type) {
+            "ouvrir" -> {
+                val recipe = fetch(o) ?: return done(RlResult.refused(tr("Recette introuvable sur le robot.")))
+                main.post {
+                    later(if (left() <= 0) RlResult.EXPIRED else opener?.let { open -> open(recipe, o.multiplier)?.let { RlResult.refused(it) } ?: RlResult.OK } ?: hidden())
+                }
+            }
+            "demander_distance", "lancer", "reprendre", "veille" -> {
+                val recipe = if (o.type == "lancer" && o.recipe.isNotEmpty()) fetch(o) else null
+                main.post {
+                    val ui = remote
+                    if (left() <= 0) later(RlResult.EXPIRED)
+                    else if (ui == null) later(hidden())
+                    else ui.order(o, recipe, minOf(left(), ASK_MS)) { later(it) }
+                }
+            }
+            "fin_distance" -> main.post { endRemote(); later(RlResult.OK) }
+            "arreter" -> main.post {
+                remote?.cancel(tr("Arrêté depuis RecipeLog"))
+                // Toujours envoyé : un départ peut être plus récent que le dernier état reçu.
+                val busy = latest?.busy == true
+                app.machine.stop { v -> if (busy) verdict(v) else later(RlResult.OK) }
+            }
+            "pause" -> main.post {
+                remote?.cancel(tr("Arrêté depuis RecipeLog"))
+                if (latest?.running == true) app.machine.pause { verdict(it) } else later(RlResult.refused(tr("Rien n'est en marche.")))
+            }
+            "redemarrer_appli", "redemarrer_robot", "mettre_a_jour" -> manage(o, ::done)
+            else -> done(RlResult.refused(tr("Cette version de CookLog ne sait pas faire cela à distance.")))
+        }
+    }
+
+    private fun hidden() = RlResult.refused(tr("CookLog n'est pas affiché sur le robot."))
+
+    /** La recette de l'ordre, à jour si le site répond, sinon la copie du robot. */
+    private fun fetch(o: RlOrder): Recipe? {
         val local = store.get(o.recipe)
         val raw = try {
             client()?.recipe(o.recipe, local?.let { RlRecipes.version(it) })?.also { m ->
@@ -411,22 +533,53 @@ class RecipeLogLink(private val app: ToqueApp) {
         } catch (e: Exception) {
             if (e is RlException && e.code == 404) null else local
         }
-        val recipe = raw?.let { RlRecipes.toRecipe(it) } ?: return RlResult.refused(tr("Recette introuvable sur le robot."))
-        var result = RlResult.refused(tr("CookLog n'est pas affiché sur le robot."))
-        val done = CountDownLatch(1)
-        var abandoned = false
+        return raw?.let { RlRecipes.toRecipe(it) }
+    }
+
+    // ------------------------------------------------------------------ gestion à distance
+
+    private fun idle(): String? = RlGuard.manage(latest, SystemClock.elapsedRealtime() - openedAt, latest?.let { RlState.status(it, cookingNow()) } == "pesee")
+
+    /**
+     * Relancer l'appli, redémarrer le robot ou installer la dernière version publiée. Rien ne chauffe ni ne
+     * tourne : pas de session exigée, mais refusé pendant une cuisson ou une pause. La réponse part avant
+     * d'agir, et l'absence de cuisson est revérifiée juste avant.
+     */
+    private fun manage(o: RlOrder, done: (RlResult) -> Unit) {
+        idle()?.let { return done(RlResult.refused(it)) }
+        if (o.type != "redemarrer_appli" && !RootShell.available()) return done(RlResult.refused(tr("Accès root refusé sur le robot.")))
+        if (o.type == "mettre_a_jour") return update(done)
+        done(RlResult.OK)
+        if (idle() != null) return
+        if (o.type == "redemarrer_appli") app.relaunch() else RootShell.run("sync; svc power reboot || reboot", 15_000)
+    }
+
+    private fun update(done: (RlResult) -> Unit) {
+        val updater = Updater(app)
+        val found = try { updater.check() } catch (e: Updater.Failure) { return done(RlResult.refused(e.message.orEmpty())) }
+        val r = found.newer ?: return done(RlResult.refused(
+            if (found.published) tr("CookLog est déjà à jour (version %s).", updater.installedVersion) else tr("Aucune version n'est encore publiée : il n'y a rien à installer.")))
+        done(RlResult("ok", tr("Installation de la version %s", r.version)))
         main.post {
-            synchronized(done) {
-                if (abandoned) return@post
-                result = if (expired()) RlResult.EXPIRED else opener?.let { open -> open(recipe, o.multiplier)?.let { RlResult.refused(it) } ?: RlResult.OK } ?: result
-                done.countDown()
+            if (idle() != null) return@post
+            remote?.notice(tr("Mise à jour demandée depuis RecipeLog : le robot va redémarrer."))
+            app.machine.suspendPort { v ->
+                if (!v.ok) { remote?.notice(v.message, true); return@suspendPort }
+                thread("recipelog-maj") {
+                    try {
+                        updater.install(updater.download(r) {})
+                    } catch (e: Exception) {
+                        app.log.write("maj", "à distance : $e")
+                        main.post { app.machine.resumePort(); remote?.notice(e.message ?: tr("Erreur"), true) }
+                    }
+                }
             }
         }
-        if (!done.await(10, TimeUnit.SECONDS)) synchronized(done) { abandoned = done.count > 0 }
-        return result
     }
 
     private companion object {
         const val SYNC_EVERY_MS = 15 * 60_000L
+        /** Une demande reste au plus deux minutes à l'écran. */
+        const val ASK_MS = 120_000L
     }
 }

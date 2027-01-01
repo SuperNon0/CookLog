@@ -37,10 +37,8 @@ d'une recette Thermomix (Cookomix, Yummix…) : les réglages sont convertis pou
 
 | | |
 |---|---|
-| ![Éditeur sur le robot](docs/images/editeur-reglages.png) | ![Recette importée](docs/images/recette-importee.png) |
-| **Éditeur de recettes** : scanne le QR code avec ton téléphone | **Recette importée par lien**, avec ses pesées |
-| <img src="docs/images/editeur-liste.png" width="200"> <img src="docs/images/editeur-pesee.png" width="200"> | ![Pesée guidée](docs/images/pesee-importee.png) |
-| **Sur le téléphone** : tes recettes et leurs étapes | **Pesée guidée** sur le robot |
+| ![Recette importée](docs/images/recette-importee.png) | ![Pesée guidée](docs/images/pesee-importee.png) |
+| **Recette importée par lien**, avec ses pesées | **Pesée guidée** sur le robot |
 
 | | |
 |---|---|
@@ -113,8 +111,7 @@ assistant et lui demander de te guider pas à pas.
   par ingrédients, filtres, favoris.
 * **Cuisson guidée** : chaque étape se lance d'un appui, la suivante s'affiche toute seule, la
   pesée est intégrée (molette ou boutons +10 g et +50 g pour atteindre le poids voulu).
-* **Tes propres recettes**, écrites depuis ton téléphone dans l'éditeur, collées ou importées par
-  lien, ou venues d'un fichier écrit pour un autre robot (voir [docs/RECETTES.md](docs/RECETTES.md)) :
+* **Tes propres recettes**, venues de RecipeLog ou d'un fichier écrit pour un autre robot (voir [docs/RECETTES.md](docs/RECETTES.md)) :
   les vitesses, températures, Varoma et pétrin sont convertis pour le Smart, dans un onglet à part.
 * **Cuisson manuelle**, vapeur, rissoler, pétrir, Turbo, balance.
 * **Couvercle ouvert = pause**, et reprise d'un appui quand on le referme.
@@ -126,7 +123,7 @@ assistant et lui demander de te guider pas à pas.
 
 Camybrith peut envoyer l'état du robot à Home Assistant par MQTT (état, programme, température,
 poids, temps restant, couvercle, alerte, recette guidée avec sa photo et son étape), avec la découverte automatique des capteurs. En lecture
-seule : rien ne peut démarrer le robot à distance. Voir [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md).
+seule : Home Assistant ne peut pas démarrer le robot. Voir [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md).
 
 ## Sécurité de la cuisson
 
@@ -152,7 +149,7 @@ personnalisation/    tes sons, ton logo, et les outils pour les fabriquer
 core/                logique en Kotlin pur, testée sans Android (protocole, sécurité, recettes)
 commun/              code partagé entre l'interface et le pilote
 pilote/              appli « pilote moteur » (app.toque.pilote)
-editeur/             éditeur de recettes web (Ktor + Compose HTML), lancé par l'appli
+editeur/             règles des étapes, utilisées par l'appli ; ancien éditeur web, plus lancé
 app/                 appli interface (app.toque)
 home-assistant/      carte pour le tableau de bord Home Assistant
 ```

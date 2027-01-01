@@ -13,7 +13,6 @@ import app.toque.machine.MachineClient
 import app.toque.recipes.Fridge
 import app.toque.recipes.RecipeLogLink
 import app.toque.recipes.RecipeRepo
-import app.toque.recipes.WebEditor
 import app.toque.ui.MainActivity
 
 class ToqueApp : Application() {
@@ -58,12 +57,7 @@ class ToqueApp : Application() {
                 val recent = now - prefs.lastCrashMs < 10_000
                 prefs.lastCrashMs = now
                 if (recent) throw error // évite une boucle de relances
-                // Relance discrète de l'interface ; le processus machine, lui, continue.
-                val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                val pi = PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_ONE_SHOT)
-                (getSystemService(Context.ALARM_SERVICE) as AlarmManager).set(AlarmManager.RTC, System.currentTimeMillis() + 800, pi)
-                Process.killProcess(Process.myPid())
-                System.exit(10)
+                relaunch()
             } catch (_: Throwable) {
                 previous?.uncaughtException(thread, error)
             }
@@ -71,7 +65,6 @@ class ToqueApp : Application() {
         log.write("interface", "démarrage")
         CompileGuard.check(this, log)
         TimeSync.start(this, prefs, log)
-        if (prefs.editorEnabled) WebEditor.apply(this)
         homeAssistant.restart()
         recipeLog.restart()
         // Version prudente (tout interprété) : rien à surveiller.
@@ -95,6 +88,15 @@ class ToqueApp : Application() {
         }
         activity.setContentView(text)
         return true
+    }
+
+    /** Ferme puis rouvre l'interface ; le processus machine, lui, continue. */
+    fun relaunch() {
+        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_ONE_SHOT)
+        (getSystemService(Context.ALARM_SERVICE) as AlarmManager).set(AlarmManager.RTC, System.currentTimeMillis() + 800, pi)
+        Process.killProcess(Process.myPid())
+        System.exit(10)
     }
 
     private fun isMainProcess(): Boolean {

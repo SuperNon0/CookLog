@@ -2,17 +2,37 @@
 
 🇫🇷 Français, puis 🇬🇧 English.
 
-## 1.8.1
+## 1.9.0
 
+### Les retours du premier jour
+
+* **Demande depuis RecipeLog** : « Contrôle à distance ? » s'affiche sur le robot, avec Accepter et Refuser.
+  Accepté, le contrôle dure 1 h sans usage, avec un bandeau et un bouton Couper. Chaque départ à distance
+  passe par un compte à rebours de 10 s qui s'entend, et il est refusé si le couvercle est ouvert, si le bol
+  manque ou si le son est coupé. Contenu chaud et Turbo : seulement devant le robot.
+* **Gestion depuis RecipeLog** : relancer l'appli, redémarrer le robot, mettre à jour. Refusé pendant une
+  cuisson, une pause ou une pesée.
+* **Recettes Lidl** : trois essais avant d'abandonner, et l'écran donne la cause exacte de l'échec (par
+  exemple un filtre du réseau qui bloque le site).
+* **Barre du bas** : dans Réglages, Outils, des boutons pour la cacher, la remettre et ouvrir son appli.
+* **Ingrédients en blocs**, comme dans RecipeLog : nom avec propositions, quantité, unité, intertitres.
+* **Barre de cuisson** claire quand le thème est clair.
 * **Molette** : la valeur ne part plus d'un coup dans l'autre sens. Les crans à contresens, envoyés par la
-  molette elle-même, sont écartés aussi quand on tourne à vitesse moyenne ou après une courte pause. Un
-  vrai retour d'un cran compte toujours, un quart de seconde après au plus.
+  molette elle-même, sont écartés aussi à vitesse moyenne ou après une courte pause.
 * **Balance** : la page dit que la molette règle le poids à atteindre, pas le poids mesuré.
+* **Mises à jour** : l'écran dit clairement quand aucune version n'est publiée.
+* **Retirés** : l'éditeur de recettes et les bêtas.
 
 ### 🇬🇧 English
 
-* **Knob**: the value no longer jumps the other way. Stray reverse clicks are also dropped at medium speed.
-* **Scale**: the page says that the knob sets the target weight, not the measured one.
+* **Requests from RecipeLog** now show on the robot. Once accepted, remote control lasts 1 h without use, with
+  a banner to turn it off. Every remote start has a 10 s audible countdown and safety checks.
+* **Management from RecipeLog**: restart the app, restart the robot, update. Refused while cooking or weighing.
+* **Lidl recipes**: three attempts, and the exact cause of a failure on screen.
+* **Bottom bar**: buttons in Settings, Tools to hide it, restore it and open its app.
+* **Ingredients as blocks**, as in RecipeLog. **Cooking bar** follows the light theme.
+* **Knob**: the value no longer jumps the other way. **Scale**: clearer page.
+* **Removed**: the recipe editor and the betas.
 
 ## 1.8.0
 

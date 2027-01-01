@@ -69,6 +69,7 @@ class MainActivity : Activity() {
     private lateinit var topBar: TopBar
     private lateinit var rail: NavRail
     private lateinit var machineBar: MachineDock
+    private lateinit var distance: Distance
     private val stack = ArrayList<Screen>()
     /** Écrans de base, un par partie de l'appli, gardés pour retrouver leur état. */
     private val roots = HashMap<Section, Screen>()
@@ -125,6 +126,7 @@ class MainActivity : Activity() {
                 lastRingMs = 0L
                 app.cuisine.timersRang(rang.map { it.label })
             }
+            distance.refresh()
             checkPlan()
             ring()
             app.cuisine.keepTimers()
@@ -348,10 +350,10 @@ class MainActivity : Activity() {
         lastActivityMs = System.currentTimeMillis()
     }
 
-    private fun sleepScreen() {
+    fun sleepScreen() {
         if (sleeping) return
         sleeping = true
-        app.log.write("veille", "écran éteint après ${prefs.screenSleepMin} min")
+        app.log.write("veille", "écran éteint (délai : ${prefs.screenSleepMin} min)")
         sleepView.visibility = View.VISIBLE
         sleepView.bringToFront()
         sleepView.refresh(app.cuisine)
@@ -401,6 +403,7 @@ class MainActivity : Activity() {
             return true
         }
         noteActivity()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) app.recipeLog.session.use()
         return super.dispatchTouchEvent(ev)
     }
     private var unsubscribe: (() -> Unit)? = null
@@ -447,6 +450,8 @@ class MainActivity : Activity() {
         val column = Ui.vertical(this)
         topBar = TopBar(this)
         column.addView(topBar, Ui.lp(Ui.MATCH, Ui.u(74)))
+        distance = Distance(this)
+        column.addView(distance.banner, Ui.lp(l = 16, t = 8, r = 16, b = 4))
         content = FrameLayout(this)
         column.addView(content, Ui.lp(Ui.MATCH, 0, 1f))
         machineBar = MachineDock(this)
@@ -531,10 +536,9 @@ class MainActivity : Activity() {
             prefs.lastUpdateCheck = System.currentTimeMillis()
             Thread {
                 try {
-                    val r = Updater(this).check(prefs.betaUpdates)
+                    val r = Updater(this).check().newer
                     if (r != null) main.post {
-                        val name = if (r.beta) tr("%s bêta (%s)", r.version, r.commit.take(7)) else r.version
-                        toast(tr("Nouvelle version disponible : %s", name) + " · " + tr("Réglages") + " › " + tr("Mises à jour"), Ui.OK)
+                        toast(tr("Nouvelle version disponible : %s", r.version) + " · " + tr("Réglages") + " › " + tr("Mises à jour"), Ui.OK)
                     }
                 } catch (_: Exception) {
                 }
@@ -555,7 +559,7 @@ class MainActivity : Activity() {
             main.postDelayed(this, 30_000)
             if (Ui.Theme.of(prefs.theme) != Ui.Theme.AUTO) return
             if (Ui.resolve(Ui.Theme.AUTO) == Ui.theme) return
-            if (stack.size != 1 || snapshot.busy || overlay.visibility == View.VISIBLE) return
+            if (stack.size != 1 || snapshot.busy || overlay.visibility == View.VISIBLE || distance.shown) return
             // Écran en veille : on attend le prochain réveil, une recréation le rallumerait (issue #20).
             if (sleeping) return
             reopenSection = stack.first().section
@@ -569,6 +573,7 @@ class MainActivity : Activity() {
         unsubscribe = app.machine.onSnapshot { s -> dispatchSnapshot(s) }
         unsubscribeEvents = app.machine.onEvent { e -> onMachineEvent(e) }
         app.recipeLog.opener = opener
+        app.recipeLog.remote = distance
         app.cuisine.onInterrupted = { showInterrupted() }
         if (app.cuisine.tracker.interrupted != null && !overlayShown) main.post { showInterrupted() }
         main.removeCallbacks(themeCheck)
@@ -658,6 +663,8 @@ class MainActivity : Activity() {
         unsubscribeEvents?.invoke()
         app.cuisine.onInterrupted = null
         if (app.recipeLog.opener === opener) app.recipeLog.opener = null
+        if (app.recipeLog.remote === distance) app.recipeLog.remote = null
+        distance.cancel(tr("CookLog n'est pas affiché sur le robot."))
         main.removeCallbacks(themeCheck)
         main.removeCallbacks(sleepCheck)
         // Une recréation (thème, langue) n'est pas un vrai passage en arrière-plan : pas de réveil (issue #20).
@@ -803,6 +810,10 @@ class MainActivity : Activity() {
 
     override fun onBackPressed() {
         if (preparing) return
+        if (distance.shown) {
+            distance.cancel()
+            return
+        }
         if (overlay.visibility == View.VISIBLE) {
             closeOverlay()
             return
@@ -823,6 +834,11 @@ class MainActivity : Activity() {
             return true
         }
         noteActivity()
+        app.recipeLog.session.use()
+        if (distance.shown && event.keyCode != KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && isKnobPress(event.keyCode)) distance.onKnobPress()
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN && timers.ringing != null && isKnobPress(event.keyCode)) {
             stopTimer(timers.ringing!!)
             return true
@@ -892,6 +908,8 @@ class MainActivity : Activity() {
             return true
         }
         noteActivity()
+        app.recipeLog.session.use()
+        if (distance.shown) return true
         if (event.action == MotionEvent.ACTION_SCROLL) {
             // Encodeur rotatif (AXIS_SCROLL) ou molette (AXIS_VSCROLL)
             val v = event.getAxisValue(AXIS_SCROLL).let { if (it == 0f) -event.getAxisValue(MotionEvent.AXIS_VSCROLL) else it }
@@ -969,7 +987,7 @@ class MainActivity : Activity() {
         toastView?.let { root.removeView(it) }
         val t = Ui.horizontal(this, Gravity.CENTER_VERTICAL)
         t.setPadding(Ui.u(20), Ui.u(13), Ui.u(24), Ui.u(13))
-        t.background = Ui.round(Ui.DOCK, 30f)
+        t.background = Ui.round(Ui.DOCK, 30f, Ui.STROKE, 1f)
         t.elevation = Ui.uf(12f)
         val dotColor = when (color) {
             Ui.WARN -> MachineDock.DOCK_WARN
@@ -1018,6 +1036,10 @@ class MainActivity : Activity() {
         overlay.visibility = View.GONE
         overlay.removeAllViews()
     }
+
+    /** Fenêtre du contrôle à distance, au-dessus de tout, même d'un autre dialogue. */
+    fun addLayer(v: View) = root.addView(v, Ui.flp())
+    fun removeLayer(v: View) = root.removeView(v)
 
     val overlayShown: Boolean get() = overlay.visibility == View.VISIBLE
 
@@ -1212,7 +1234,10 @@ class MainActivity : Activity() {
         showOverlay(card, 760)
     }
 
-    fun openAndroidSettings() {
+    fun openAndroidSettings() = openOutside(Intent(android.provider.Settings.ACTION_SETTINGS))
+
+    /** Ouvre un écran hors de CookLog, avec le bouton « Retour à CookLog » par-dessus. */
+    fun openOutside(intent: Intent) {
         Thread {
             val ok = ReturnBubble.ensurePermission(this)
             main.post {
@@ -1223,7 +1248,7 @@ class MainActivity : Activity() {
                 prefs.returnBubble = true
                 ReturnBubble.start(this)
                 try {
-                    startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: Exception) {
                     prefs.returnBubble = false
                     ReturnBubble.stop(this)

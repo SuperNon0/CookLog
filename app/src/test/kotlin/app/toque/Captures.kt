@@ -472,6 +472,7 @@ class CapturesRecipeLog : Captures() {
         val recipes = java.util.concurrent.ConcurrentSkipListMap<Int, String>()
         val orders = java.util.concurrent.LinkedBlockingQueue<String>()
         val results = java.util.Collections.synchronizedList(ArrayList<String>())
+        val byOrder = java.util.concurrent.ConcurrentHashMap<String, String>()
         val states = java.util.Collections.synchronizedList(ArrayList<String>())
         val bodies = java.util.Collections.synchronizedList(ArrayList<String>())
         @Volatile var accepted = false
@@ -501,7 +502,8 @@ class CapturesRecipeLog : Captures() {
                 }
                 path.startsWith("/recettes/") -> recipes[id]?.let { if (r.headers["If-None-Match"] == "\"${version(id!!)}\"") ok("", 304) else ok(it) } ?: ok("{}", 404)
                 path == "/commandes" -> { val o = orders.poll(300, TimeUnit.MILLISECONDS); ok("""{"commandes":[${o ?: ""}]}""") }
-                path.endsWith("/resultat") -> { results += r.body!!; ok("{}") }
+                path.endsWith("/resultat") -> { byOrder[path.split('/')[2]] = r.body!!; results += r.body!!; ok("{}") }
+                path == "/ingredients" -> ok("""{"ingredients":[{"name":"Lait entier","unit":"g"},{"name":"Chocolat au lait","unit":"g"},{"name":"Oeufs","unit":"pièce"}]}""")
                 path == "/etat" -> { states += r.body!!; ok("", 204) }
                 else -> ok("{}", 404)
             }
@@ -630,7 +632,12 @@ class CapturesRecipeLog : Captures() {
         call(edit, "save")
         org.junit.Assert.assertEquals("pas de nom", 4, site.bodies.size)
         (field(edit, "name") as android.widget.EditText).setText("Crème anglaise")
-        (field(edit, "ingredients") as android.widget.EditText).setText("500 g lait\n6 jaunes d'œufs")
+        (field(edit, "ingredients") as app.toque.ui.screens.IngredientBlocks).run {
+            add(app.toque.core.recipelog.RlItem("Lait entier", "500"))
+            add(app.toque.core.recipelog.RlItem("Crème"), heading = true)
+            add(app.toque.core.recipelog.RlItem("Jaunes d'œufs", "6", "pièce"))
+            add(app.toque.core.recipelog.RlItem("Sel", "", "QS"))
+        }
         shot(a, "rl-14-nouvelle")
         call(edit, "save")
         waitFor("créée") { a.app.recipes.get("rl-900") != null && a.current is app.toque.ui.screens.RecipeScreen }
@@ -652,9 +659,9 @@ class CapturesRecipeLog : Captures() {
         site.orders += """{"id":"cmd_2","type":"ouvrir","recette":812,"multiplier":1,"expireDansS":0}"""
         site.orders += """{"id":"cmd_3","type":"lancer","recette":812,"etape":"1.2","expireDansS":30}"""
         waitFor("trois réponses") { site.results.size == 4 }
-        org.junit.Assert.assertEquals("""{"resultat":"ok"}""", site.results[1])
-        org.junit.Assert.assertEquals("""{"resultat":"expire"}""", site.results[2])
-        org.junit.Assert.assertTrue(site.results[3], site.results[3].contains("refuse"))
+        org.junit.Assert.assertEquals("""{"resultat":"ok"}""", site.byOrder["cmd_1"])
+        org.junit.Assert.assertEquals("""{"resultat":"expire"}""", site.byOrder["cmd_2"])
+        org.junit.Assert.assertTrue(site.byOrder["cmd_3"], site.byOrder["cmd_3"]!!.contains("pas activé"))
         org.junit.Assert.assertTrue(a.current is app.toque.ui.screens.HomeScreen)
         a.app.machine.preview(ready().copy(jobActive = true, jobState = "RUNNING", jobKind = "MANUAL"))
         site.orders += """{"id":"cmd_4","type":"ouvrir","recette":812,"multiplier":1,"expireDansS":300}"""
@@ -662,6 +669,75 @@ class CapturesRecipeLog : Captures() {
         org.junit.Assert.assertTrue(site.results[4], site.results[4].contains("refuse"))
         a.app.machine.preview(ready())
         org.junit.Assert.assertTrue(site.states.any { "\"etat\":\"repos\"" in it })
+
+        // ---- contrôle à distance
+        fun layer() = field(a.window.decorView.let { field(a, "distance")!! }, "layer")
+        fun press(text: String) {
+            fun find(v: View): View? = if (v.isClickable && v is android.widget.LinearLayout && app.toque.ui.Ui.buttonText(v)?.text == text) v
+                else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+            val b = find(layer() as View)
+            org.junit.Assert.assertNotNull(text, b)
+            b!!.performClick()
+        }
+        fun order(id: String, type: String, more: String = "", s: Int = 30) { site.orders += """{"id":"$id","type":"$type","expireDansS":$s$more}""" }
+        fun answer(id: String): String { waitFor("réponse à $id") { site.byOrder[id] != null }; return site.byOrder[id]!! }
+        order("d1", "demander_distance", s = 120)
+        waitFor("demande affichée") { layer() != null }
+        idle(300)
+        shot(a, "rl-17-demande")
+        press("Refuser")
+        org.junit.Assert.assertTrue(answer("d1").contains("Refusé sur le robot"))
+        org.junit.Assert.assertFalse(link.session.active)
+        order("d2", "demander_distance", s = 120)
+        waitFor("demande affichée") { layer() != null }
+        press("Accepter")
+        org.junit.Assert.assertEquals("""{"resultat":"ok"}""", answer("d2"))
+        org.junit.Assert.assertTrue(link.session.active)
+        waitFor("état envoyé") { site.states.any { "\"actif\":true" in it } }
+        idle(300)
+        shot(a, "rl-18-bandeau")
+        // Une pesée ne se lance pas ; couvercle ouvert : refus tout de suite.
+        order("l1", "lancer", ""","recette":812,"etape":"1.1","multiplier":1""")
+        org.junit.Assert.assertTrue(answer("l1").contains("pas de programme"))
+        a.app.machine.preview(ready().copy(lidOpen = true))
+        order("l2", "lancer", ""","recette":812,"etape":"1.2","multiplier":1""")
+        org.junit.Assert.assertTrue(answer("l2").contains("couvercle est ouvert"))
+        a.app.machine.preview(ready())
+        a.sounds.volume = 0
+        order("l0", "lancer", ""","recette":812,"etape":"1.2","multiplier":1""")
+        org.junit.Assert.assertTrue(answer("l0").contains("son du robot est coupé"))
+        a.sounds.volume = a.sounds.maxVolume / 2
+        order("l3", "lancer", ""","recette":812,"etape":"1.2","multiplier":1""")
+        waitFor("compte à rebours") { layer() != null || site.byOrder["l3"] != null }
+        org.junit.Assert.assertNull(site.byOrder["l3"])
+        idle(2_100)
+        shot(a, "rl-19-compte")
+        press("Annuler")
+        org.junit.Assert.assertTrue(answer("l3").contains("Annulé sur le robot"))
+        // Couvercle ouvert pendant le compte : rien ne part.
+        order("l4", "lancer", ""","recette":812,"etape":"1.2","multiplier":1""")
+        waitFor("compte à rebours") { layer() != null }
+        a.app.machine.preview(ready().copy(lidOpen = true))
+        org.junit.Assert.assertTrue(answer("l4").contains("couvercle est ouvert"))
+        a.app.machine.preview(ready())
+        // Arrêt reçu pendant le compte.
+        order("l5", "lancer", ""","recette":812,"etape":"1.2","multiplier":1""")
+        waitFor("compte à rebours") { layer() != null }
+        order("s1", "arreter")
+        org.junit.Assert.assertTrue(answer("l5").contains("Arrêté depuis RecipeLog"))
+        // Gestion : refusée en cuisson.
+        a.app.machine.preview(ready().copy(jobActive = true, jobState = "PAUSED", jobKind = "MANUAL"))
+        idle(200)
+        order("g1", "redemarrer_appli")
+        org.junit.Assert.assertTrue(answer("g1").contains("cuisson"))
+        a.app.machine.preview(ready())
+        a.open(app.toque.ui.Section.SETTINGS)
+        (a.current as app.toque.ui.screens.SettingsScreen).showRecipeLog()
+        idle(300)
+        shot(a, "rl-20-reglages-distance")
+        order("f1", "fin_distance")
+        org.junit.Assert.assertEquals("""{"resultat":"ok"}""", answer("f1"))
+        org.junit.Assert.assertFalse(link.session.active)
 
         // ---- liaison coupée : les recettes restent
         link.unlink()
@@ -693,7 +769,7 @@ class CapturesStyle : Captures() {
         val r = a.current as app.toque.ui.screens.SettingsScreen
         champ(r, "syncing").set(r, true)
         r.onSnapshot(a.snapshot)
-        for ((page, nom) in listOf("Recettes Lidl" to "2-synchro", "RecipeLog" to "3-recipelog", "Sécurité" to "4-securite", "Mises à jour" to "5-mise-a-jour")) {
+        for ((page, nom) in listOf("Recettes Lidl" to "2-synchro", "RecipeLog" to "3-recipelog", "Sécurité" to "4-securite", "Mises à jour" to "5-mise-a-jour", "Outils" to "8-outils")) {
             val pages = champ(r, "pages").get(r) as List<*>
             champ(r, "page").set(r, pages.indexOfFirst { p -> champ(p!!, "title").get(p) == page })
             r.javaClass.getDeclaredMethod("renderMenu").apply { isAccessible = true }.invoke(r)
@@ -942,8 +1018,9 @@ class CapturesRetours : Captures() {
         a.open(app.toque.ui.Section.SETTINGS)
         val vus = textes(a.window.decorView)
         org.junit.Assert.assertFalse(vus.any { it.contains("Langue") || it == "Date et heure" })
-        org.junit.Assert.assertTrue(vus.contains("Afficher la barre du bas (Retour, Accueil)"))
         shot(a, "retour-02-affichage")
+        page(a, "Outils")
+        org.junit.Assert.assertTrue(textes(a.window.decorView).containsAll(listOf("Cacher la barre", "Remettre la barre")))
         page(a, "Molette"); shot(a, "retour-03-molette-reglages")
         page(a, "Sons"); shot(a, "retour-04-sons")
         push(a, app.toque.ui.screens.SoundsScreen(a))

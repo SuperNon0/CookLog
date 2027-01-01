@@ -162,13 +162,6 @@ class Prefs(context: Context) {
             p.edit().putLong("lastUpdateCheck", v).commit()
         }
 
-    /** Canal bêta : proposer aussi les versions de test de la branche beta (docs/BETA.md). */
-    var betaUpdates: Boolean
-        get() = p.getBoolean("betaUpdates", false)
-        set(v) {
-            p.edit().putBoolean("betaUpdates", v).commit()
-        }
-
     /** Code couleur sur l'anneau de la molette (problème, pause, à vous, en cours). */
     var knobColours: Boolean
         get() = p.getBoolean("knobColours", true)
@@ -258,27 +251,6 @@ class Prefs(context: Context) {
         set(v) {
             p.edit().putBoolean("autoSync", v).commit()
         }
-
-    /** Éditeur de recettes web (serveur sur le réseau local) : arrêté tant qu'on ne l'active pas. */
-    var editorEnabled: Boolean
-        get() = p.getBoolean("editorEnabled", false)
-        set(v) {
-            p.edit().putBoolean("editorEnabled", v).commit()
-        }
-
-    /** Clé à saisir dans la page de l'éditeur (ou portée par le QR code) ; tirée au hasard à la première lecture. */
-    var editorCode: String
-        get() = p.getString("editorCode", null)?.takeIf { it.isNotEmpty() && !app.toque.editeur.AccessCode.isLegacy(it) } ?: newEditorCode()
-        set(v) {
-            p.edit().putString("editorCode", v).commit()
-        }
-
-    /** Nouveau code de l'éditeur (les navigateurs déjà connectés devront le saisir). */
-    fun newEditorCode(): String {
-        val code = app.toque.editeur.AccessCode.generate()
-        editorCode = code
-        return code
-    }
 
     var lastSyncMs: Long
         get() = p.getLong("lastSyncMs", 0)

@@ -48,11 +48,14 @@ data class RlDraft(
     val ingredients: List<String> = emptyList(),
     val sections: List<RlSection> = listOf(RlSection()),
     val base: Map<String, Any?> = emptyMap(),
+    /** Blocs du formulaire ; null tant qu'ils n'ont pas été ouverts ([ingredients] fait foi). */
+    val items: List<RlItem>? = null,
 ) {
     /** Ce qui empêche d'enregistrer, avec l'étape (« 1.3 ») ou vide. */
     fun problems(): List<Pair<String, String>> {
         val out = ArrayList<Pair<String, String>>()
         if (title.isBlank()) out += "" to tr("Donnez un nom à la recette.")
+        items?.firstOrNull { it.name.isBlank() && !it.free }?.let { out += "" to tr("Un ingrédient n'a pas de nom.") }
         for ((i, sec) in sections.withIndex()) for ((k, s) in sec.steps.withIndex()) {
             val ref = "${i + 1}.${k + 1}"
             s.machine?.violations()?.firstOrNull()?.let { out += ref to it.message }
@@ -119,7 +122,7 @@ object RlRecipes {
         return out.map { IngredientGroup(it.key, it.value) }
     }
 
-    private fun number(v: Double): String =
+    internal fun number(v: Double): String =
         String.format(java.util.Locale.ROOT, "%.3f", v).trimEnd('0').trimEnd('.').replace('.', ',')
 
     private fun sections(m: Map<String, Any?>): List<RlSection> = m["sections"].list().map { sAny ->
@@ -166,18 +169,23 @@ object RlRecipes {
         out["servings"] = d.servings.coerceAtLeast(0)
         val old = lines(d.base)
         val oldDetail = d.base["ingredientsDetail"].list().map { it.obj() }
-        val new = d.ingredients.map { it.trim() }.filter { it.isNotEmpty() }
+        val items = d.items?.filter { it.name.isNotBlank() }
+        fun kept(i: RlItem) = i.from in oldDetail.indices && oldDetail.size == old.size
+        val new = items?.map { if (kept(it)) old[it.from] else it.text } ?: d.ingredients.map { it.trim() }.filter { it.isNotEmpty() }
         // Ligne inchangée : son détail (et la pesée qui la vise) est gardé.
         val from = IntArray(new.size) { -1 }
         val used = HashSet<Int>()
-        if (oldDetail.size == old.size) for ((i, line) in new.withIndex()) {
+        if (items != null) items.forEachIndexed { i, it -> if (kept(it)) from[i] = it.from }
+        else if (oldDetail.size == old.size) for ((i, line) in new.withIndex()) {
             val j = old.indices.firstOrNull { it !in used && old[it] == line } ?: continue
             from[i] = j
             used += j
         }
         val detail = ArrayList<Map<String, Any?>>()
         for ((i, line) in new.withIndex()) {
-            detail += if (from[i] >= 0) oldDetail[from[i]] else {
+            detail += if (items != null) {
+                if (from[i] >= 0) oldDetail[from[i]] + ("group" to items[i].group.trim()) else items[i].detail()
+            } else if (from[i] >= 0) oldDetail[from[i]] else {
                 val p = Cookidoo.ingredient(line)
                 val qty = p.qty.replace(',', '.').toDoubleOrNull()
                 linkedMapOf("name" to if (qty == null) line else p.name + if (p.note.isBlank()) "" else ", " + p.note, "qty" to qty,

@@ -17,6 +17,7 @@ class RlStore(private val dir: File) {
     private val recipes = File(dir, "recettes")
     private val drafts = File(dir, "brouillons")
     private val stateFile = File(dir, "etat.json")
+    private val ingredientFile = File(dir, "ingredients.json")
 
     /** Site d'où vient la copie. */
     var site = ""; private set
@@ -45,6 +46,7 @@ class RlStore(private val dir: File) {
     fun useSite(origin: String) {
         if (site == origin) return
         recipes.deleteRecursively()
+        ingredientFile.delete()
         for (d in drafts()) if (d.id != null) {
             putDraft(d.copy(key = "", id = null, version = 0))
             removeDraft(d.key)
@@ -78,6 +80,11 @@ class RlStore(private val dir: File) {
 
     @Synchronized
     fun remove(id: String) { File(recipes, "$id.json").delete() }
+
+    /** Ingrédients et unités donnés par le site à la dernière synchro, tels que reçus. */
+    var ingredients: Map<String, Any?>
+        @Synchronized get() = read(ingredientFile).orEmpty()
+        @Synchronized set(v) { write(ingredientFile, v) }
 
     // ------------------------------------------------------------------ brouillons
 

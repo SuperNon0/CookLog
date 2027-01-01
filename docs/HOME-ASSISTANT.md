@@ -95,7 +95,6 @@ type: custom:camybrith-card
 name: Camybrith Cooking                  # nom affiché
 logo: /local/mon-logo.png                # ton logo, copié dans www
 theme: auto                              # auto, light ou dark
-editor_url: http://IP-DU-ROBOT:8080      # bouton vers l'éditeur de recettes du robot
 actions:                                 # boutons pour tes autres appareils, pas pour le robot
   - name: Lumière cuisine
     entity: light.cuisine

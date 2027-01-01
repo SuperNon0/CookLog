@@ -50,32 +50,25 @@ class Updater(private val context: Context) {
     @Suppress("DEPRECATION")
     private val pilotCode: Int = try { context.packageManager.getPackageInfo(Ipc.PILOT_PACKAGE, 0).versionCode } catch (_: Exception) { -1 }
 
-    /** Dernière version publiée (lève [Failure] avec un message lisible). */
-    fun latest(): Release = fetchRelease(Releases.LATEST_URL)!!
+    /** Dernière version publiée, ou null s'il n'y en a aucune (lève [Failure] avec un message lisible). */
+    fun latest(): Release? = fetchRelease(Releases.LATEST_URL)
 
-    /** Dernière bêta (branche beta), ou null s'il n'y en a pas. */
-    fun latestBeta(): Release? = fetchRelease(Releases.BETA_URL, missingOk = true)
+    /** Résultat d'une recherche : [newer] si une version plus récente est publiée, [published] faux si rien ne l'est encore. */
+    class Check(val newer: Release?, val published: Boolean)
 
-    /**
-     * La version à proposer, ou null si l'appli est à jour. Avec [beta], la bêta est proposée dès
-     * que c'est une autre construction que celle installée (voir Releases.pick).
-     */
-    fun check(beta: Boolean): Release? {
-        // Canal bêta : la bêta suffit si la version publique ne répond pas.
-        val stable: Release? = if (beta) (try { latest() } catch (_: Failure) { null }) else latest()
-        val b = if (beta) latestBeta() else null
-        val r = Releases.pick(stable, b, installedVersion, beta)
-        log.write("maj", "proposée : ${r?.let { if (it.beta) "bêta ${it.version} (${it.commit.take(7)})" else it.version } ?: "aucune"}" +
-            " (installée : $installedVersion${if (beta) ", canal bêta" else ""})")
-        return r
+    fun check(): Check {
+        val last = latest()
+        val r = last?.takeIf { isNewer(it) }
+        log.write("maj", "proposée : ${r?.version ?: "aucune"} (publiée : ${last?.version ?: "aucune"}, installée : $installedVersion)")
+        return Check(r, last != null)
     }
 
-    private fun fetchRelease(url: String, missingOk: Boolean = false): Release? {
+    private fun fetchRelease(url: String): Release? {
         val c = open(url, "application/vnd.github+json")
         try {
             when (val code = c.responseCode) {
                 200 -> {}
-                404 -> if (missingOk) return null else throw Failure(tr("Aucune version publiée sur GitHub pour l'instant"))
+                404 -> return null
                 403, 429 -> throw Failure(tr("GitHub limite les vérifications : réessayez dans une heure"))
                 else -> throw Failure(tr("GitHub a répondu %d", code))
             }

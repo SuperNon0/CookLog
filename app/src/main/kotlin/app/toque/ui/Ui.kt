@@ -69,7 +69,7 @@ object Ui {
     var DANGER_SOFT = 0; private set
     var ON_DANGER = 0; private set
     var SCRIM = 0; private set
-    /** Barre de cuisson et messages : toujours foncée, lisible sur les deux thèmes. */
+    /** Barre de cuisson et messages : claire en thème clair, foncée en thème sombre. */
     var DOCK = 0; private set
     var DOCK_TEXT = 0; private set
     var DOCK_TEXT2 = 0; private set
@@ -111,7 +111,7 @@ object Ui {
             BG = c(0xFFF5F3EE); RAIL = c(0xFFFFFFFF); SURFACE = c(0xFFFFFFFF); SURFACE2 = c(0xFFEBE7DE); SURFACE3 = c(0xFFDDD8CC)
             LINE = c(0xFFE7E2D7); STROKE = c(0xFFD5CFC1); TEXT = c(0xFF1B1D22); TEXT2 = c(0xFF454A55); TEXT3 = c(0xFF666B77)
             OK = c(0xFF1B6AA8); WARN = c(0xFF94560A); HEAT = c(0xFF995400); DANGER = c(0xFFBF3F2C); ON_OK = Color.WHITE; ON_DANGER = Color.WHITE
-            SCRIM = c(0x6B14120C); DOCK = c(0xFF182131); DOCK_SURFACE = c(0xFF2B3549)
+            SCRIM = c(0x6B14120C); DOCK = SURFACE; DOCK_SURFACE = SURFACE2
             RIPPLE = c(0x1A1B1D22)
         } else {
             BG = c(0xFF0B0F17); RAIL = c(0xFF0F1520); SURFACE = c(0xFF141B28); SURFACE2 = c(0xFF1E2737); SURFACE3 = c(0xFF2B3549)
@@ -120,7 +120,7 @@ object Ui {
             SCRIM = c(0x9E030509); DOCK = c(0xFF182131); DOCK_SURFACE = c(0xFF2B3549)
             RIPPLE = c(0x26FFFFFF)
         }
-        DOCK_TEXT = c(0xFFE7EBF3); DOCK_TEXT2 = c(0xFFAAB3C5)
+        DOCK_TEXT = TEXT; DOCK_TEXT2 = TEXT2
         ACCENT = accent.couleur(!clair); ON_ACCENT = accent.dessus(!clair)
         // Bleu ciel d'Encre : « réussi » et tout ce qui est froid ou mécanique (vitesse, balance). Aucun vert.
         COOL = OK; ON_COOL = ON_OK

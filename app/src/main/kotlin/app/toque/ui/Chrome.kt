@@ -332,7 +332,7 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
     private val label = Ui.ellipsize(Ui.text(a, "", 17f, Ui.DOCK_TEXT, Ui.MEDIUM))
     private val state = Ui.ellipsize(Ui.text(a, "", 14f, Ui.DOCK_TEXT2))
     private val time = Ui.text(a, "", 44f, Ui.DOCK_TEXT, Ui.CHIFFRE)
-    private val progress = ProgressLine(a).apply { track = 0; rounded = false }
+    private val progress = ProgressLine(a).apply { track = Ui.DOCK_SURFACE; rounded = false }
     private val chips = Ui.horizontal(a, Gravity.CENTER_VERTICAL or Gravity.END)
     private val speedChip = Ui.chip(a, "", Icon.Kind.SPEED, Ui.DOCK_TEXT, Ui.DOCK_SURFACE)
     private val tempChip = Ui.chip(a, "", Icon.Kind.THERMO, Ui.DOCK_TEXT, Ui.DOCK_SURFACE)
@@ -347,7 +347,7 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
     private var last: Snapshot? = null
 
     init {
-        background = Ui.round(Ui.DOCK, 26f)
+        background = Ui.round(Ui.DOCK, 26f, Ui.STROKE, 1f)
         clipToOutline = true
         elevation = Ui.uf(10f)
         // Programme
@@ -481,13 +481,13 @@ class MachineDock(private val a: MainActivity) : FrameLayout(a) {
     }
 
     companion object {
-        // Couleurs vives lisibles sur le fond foncé de la barre, dans les deux thèmes.
-        const val DOCK_OK = 0xFF63B3ED.toInt()
-        const val DOCK_WARN = 0xFFEFB36B.toInt()
-        const val DOCK_DANGER = 0xFFEF7D6B.toInt()
+        // Lues au moment de dessiner : elles suivent le thème.
+        val DOCK_OK get() = Ui.OK
+        val DOCK_WARN get() = Ui.WARN
+        val DOCK_DANGER get() = Ui.DANGER
         /** Chaleur : ambre, comme [Ui.HEAT]. */
-        const val DOCK_ACCENT = 0xFFF0A64A.toInt()
-        const val DOCK_COOL = 0xFF63B3ED.toInt()
+        val DOCK_ACCENT get() = Ui.HEAT
+        val DOCK_COOL get() = Ui.COOL
     }
 }
 

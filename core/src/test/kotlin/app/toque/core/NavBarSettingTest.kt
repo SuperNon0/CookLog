@@ -29,6 +29,18 @@ class NavBarSettingTest {
         assertEquals(NavBarSetting.command(null, true), NavBarSetting.command(bar, true))
     }
 
+    @Test fun forcedClosedThenBack() {
+        val off = NavBarSetting.force(bar, null, installed = true, show = false)!!
+        for (part in listOf("settings delete secure", "pm disable-user --user 0 nu.nav.bar", "policy_control 'immersive.navigation=*'")) assertTrue(part, part in off)
+        val on = NavBarSetting.force(null, NavBarSetting.POLICY, installed = true, show = true)!!
+        assertTrue(on.indexOf("pm enable nu.nav.bar") in 0 until on.indexOf("'$bar'"))
+        assertTrue("settings delete global policy_control" in on)
+        // Réglage d'une autre appli : pas touché. Barre d'Android seule : pas de nu.nav.bar.
+        assertFalse("policy_control" in NavBarSetting.force(bar, "immersive.full=x", true, false)!!)
+        assertFalse("nu.nav.bar" in NavBarSetting.force(null, null, false, false)!!)
+        assertNull(NavBarSetting.force("x'; reboot; '/y", null, true, false))
+    }
+
     @Test fun strangeListIsRefused() {
         assertNull(NavBarSetting.command("x'; reboot; '/y", show = true))
     }

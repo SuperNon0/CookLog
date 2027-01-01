@@ -127,7 +127,9 @@ sealed class RlUpdate {
 }
 
 /** Ordre de RecipeLog. [expiresInMs] compté depuis sa réception : l'heure du robot peut être fausse. */
-class RlOrder(val id: String, val type: String, val recipe: String, val multiplier: Double, val expiresInMs: Long)
+class RlOrder(val id: String, val type: String, val recipe: String, val multiplier: Double, val expiresInMs: Long,
+    /** « lancer » : l'étape (« 1.2 »), ou le réglage hors recette. */
+    val step: String = "", val machine: Map<String, Any?>? = null)
 
 class RlClient(private val site: RlSite, private val key: String, private val transport: RlTransport) {
 
@@ -186,6 +188,14 @@ class RlClient(private val site: RlSite, private val key: String, private val tr
         return checked(parse(r), id)
     }
 
+    /** Ingrédients et unités du site ; null si cette version de RecipeLog ne les donne pas encore au robot. */
+    fun ingredients(): Map<String, Any?>? = try {
+        call("GET", "/ingredients").takeIf { it["ingredients"] is List<*> }
+    } catch (e: RlException) {
+        if (e.code != 404 && e.code != 405) throw e
+        null
+    }
+
     // ------------------------------------------------------------------ écriture
 
     fun create(body: Map<String, Any?>): Map<String, Any?> = checked(call("POST", "/recettes", body), null)
@@ -226,7 +236,7 @@ class RlClient(private val site: RlSite, private val key: String, private val tr
         // Sans délai lisible, l'ordre est considéré comme expiré : il n'est jamais exécuté.
         val left = o.double("expireDansS") ?: 0.0
         RlOrder(id, o.str("type").orEmpty(), RlRecipes.id(mapOf("id" to o["recette"])).orEmpty(), o.double("multiplier") ?: 1.0,
-            (left.coerceIn(0.0, 3600.0) * 1000).toLong())
+            (left.coerceIn(0.0, 3600.0) * 1000).toLong(), o.str("etape").orEmpty(), (o["machine"] as? Map<*, *>)?.obj())
     }
 
     // ------------------------------------------------------------------ appels

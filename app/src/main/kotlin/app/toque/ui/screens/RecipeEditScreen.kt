@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.core.i18n.tr
 import app.toque.core.recipelog.RlDraft
+import app.toque.core.recipelog.RlIngredients
 import app.toque.core.recipelog.RlRecipes
 import app.toque.core.recipelog.RlSection
 import app.toque.core.recipelog.RlStep
@@ -40,7 +41,7 @@ class RecipeEditScreen(a: MainActivity, private var draft: RlDraft) : Screen(a) 
     private lateinit var name: EditText
     private lateinit var category: EditText
     private lateinit var servings: EditText
-    private lateinit var ingredients: EditText
+    private lateinit var ingredients: IngredientBlocks
     private lateinit var list: LinearLayout
     private lateinit var info: TextView
     private lateinit var saveButton: LinearLayout
@@ -67,14 +68,17 @@ class RecipeEditScreen(a: MainActivity, private var draft: RlDraft) : Screen(a) 
         servBox.addView(servings, Ui.lp(Ui.MATCH, Ui.u(52)))
         row.addView(servBox, LinearLayout.LayoutParams(Ui.u(84), Ui.WRAP))
         left.addView(row, Ui.lp(t = 12))
-        label(tr("Ingrédients, un par ligne"))
-        ingredients = Form.field(c, draft.ingredients.joinToString("\n"), "800 g lait entier\n120 g riz rond", lines = 6)
-        left.addView(ingredients, Ui.lp())
-        body.addView(Ui.scroll(c, left), LinearLayout.LayoutParams(0, Ui.MATCH, 0.4f).apply { rightMargin = Ui.u(20) })
+        label(tr("Ingrédients"))
+        ingredients = IngredientBlocks(a, RlIngredients.items(draft))
+        left.addView(ingredients.view, Ui.lp(b = 12))
+        // Une fourchette (« 100 à 120 g ») ne passe pas par la liaison : le robot ne la voit même pas.
+        if (draft.id != null) left.addView(Ui.text(c, tr("Si une quantité a une fourchette dans RecipeLog (100 à 120 g), enregistrer ici ne garde que la première valeur."), 14f, Ui.TEXT3)
+            .apply { setLineSpacing(0f, 1.1f) }, Ui.lp(b = 12))
+        body.addView(Ui.scroll(c, left), LinearLayout.LayoutParams(0, Ui.MATCH, 0.47f).apply { rightMargin = Ui.u(20) })
 
         list = Ui.vertical(c)
         list.setPadding(0, 0, 0, Ui.u(12))
-        body.addView(Ui.scroll(c, list), LinearLayout.LayoutParams(0, Ui.MATCH, 0.6f))
+        body.addView(Ui.scroll(c, list), LinearLayout.LayoutParams(0, Ui.MATCH, 0.53f))
         root.addView(body, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
 
         val end = Ui.horizontal(c)
@@ -190,17 +194,17 @@ class RecipeEditScreen(a: MainActivity, private var draft: RlDraft) : Screen(a) 
         })
     }
 
-    private fun lines(): List<String> = ingredients.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
+    private fun lines(): List<String> = ingredients.items().map { it.text }.filter { it.isNotEmpty() }
 
     // ------------------------------------------------------------------ enregistrement
 
     private fun current(): RlDraft = draft.copy(title = name.text.toString().trim(), category = category.text.toString().trim(),
-        servings = servings.text.toString().trim().toIntOrNull()?.coerceIn(0, 999) ?: 0, ingredients = lines(), sections = sections.toList())
+        servings = servings.text.toString().trim().toIntOrNull()?.coerceIn(0, 999) ?: 0, ingredients = lines(), items = ingredients.items(), sections = sections.toList())
 
     private val dirty: Boolean
         get() {
             val d = current()
-            return stepsChanged || d.title != original.title || d.category != original.category || d.servings != original.servings || d.ingredients != original.ingredients
+            return stepsChanged || d.title != original.title || d.category != original.category || d.servings != original.servings || d.items.orEmpty().filter { it.name.isNotBlank() } != RlIngredients.items(original)
         }
 
     private fun save() {

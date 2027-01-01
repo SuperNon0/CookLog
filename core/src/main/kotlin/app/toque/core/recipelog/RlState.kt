@@ -40,7 +40,7 @@ object RlState {
         }
     }
 
-    fun payload(s: Snapshot, c: Cooking?, program: String?, nowMs: Long): Map<String, Any?> {
+    fun payload(s: Snapshot, c: Cooking?, program: String?, nowMs: Long, remoteLeftMs: Long = 0L, version: String = ""): Map<String, Any?> {
         val id = c?.recipe?.id?.let { RlRecipes.siteId(it) }
         val step = c?.recipe?.steps?.getOrNull(c.step)
         val status = status(s, c)
@@ -58,12 +58,13 @@ object RlState {
             "resteS" to if (s.busy) (s.remainingMs + 999) / 1000 else 0,
             "couvercle" to if (!s.hasSample) null else if (s.lidOpen) "ouvert" else "ferme",
             "bol" to if (!s.hasSample) null else if (s.bowlDetected) "en_place" else "absent",
-            "distance" to linkedMapOf("actif" to false),
+            "distance" to if (remoteLeftMs > 0L) linkedMapOf("actif" to true, "jusqua" to iso(nowMs + remoteLeftMs)) else linkedMapOf("actif" to false),
             "alerte" to when {
                 s.hasFault -> s.faultMessage.ifEmpty { s.faultCode }
                 s.link == LinkState.LOST -> tr("Liaison perdue")
                 else -> null
             },
+            "appli" to linkedMapOf("version" to version),
             "quand" to iso(nowMs),
         )
     }

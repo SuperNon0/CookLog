@@ -10,6 +10,7 @@ import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.json.obj
 import app.toque.core.json.str
+import app.toque.core.recipes.HostCheck
 import app.toque.core.recipes.McOnline
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.SyncProblem
@@ -142,7 +143,10 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
     /** La cause en clair pour l'écran ; le détail technique va au journal. */
     private fun explain(e: Exception): String {
         log.write("synchro", "échec : ${generateSequence<Throwable>(e) { it.cause }.take(4).joinToString(" < ")}")
-        return SyncProblem.explain(e, System.currentTimeMillis(), connected())
+        val online = connected()
+        val network = e is IOException && e !is SyncProblem.HttpStatus
+        val check = if (online && network) HostCheck.run(URL(McOnline.API).host).also { log.write("synchro", "essai de ${URL(McOnline.API).host} : ${it.text}") } else null
+        return SyncProblem.explain(e, System.currentTimeMillis(), online, check)
     }
 
     private fun connected(): Boolean = try {
@@ -235,6 +239,11 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
                     }
                     return out.toByteArray()
                 }
+            } catch (e: IOException) {
+                // Coupure passagère du Wi-Fi ou du site : deux autres essais avant de renoncer.
+                if (e is SyncProblem.HttpStatus || e is javax.net.ssl.SSLException || attempt >= 3) throw e
+                log.write("synchro", "essai $attempt : $e")
+                pause(3_000L * attempt)
             } finally {
                 c.disconnect()
             }

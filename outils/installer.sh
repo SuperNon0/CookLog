@@ -46,15 +46,18 @@ done
 PILOTE="$D/$PILOTE"; APP="$D/$APP"
 if [ "$NOM" = CookLog ]; then
   # Le certificat est écrit tel quel dans un APK signé : on y cherche celui de la clé publique.
-  command -v python3 >/dev/null || { echo "La commande python3 manque (sudo apt install python3). Rien n'a été installé."; exit 1; }
-  python3 - "$RACINE/outils/cle_publique.cer" "$PILOTE" "$APP" <<'PY' || { echo "Rien n'a été installé."; exit 1; }
-import sys
-cle = open(sys.argv[1], "rb").read()
-if len(cle) < 100: sys.exit("Certificat de la clé publique illisible.")
-for f in sys.argv[2:]:
-    if cle in open(f, "rb").read():
-        sys.exit(f + " est signé avec la clé PUBLIQUE : signe-le avec la tienne (docs/SIGNATURE.md).")
-PY
+  # Comparaison en hexadécimal, avec des commandes présentes partout, y compris dans Git Bash (sans Python).
+  hexa() { od -An -v -tx1 "$1" | tr -d ' \r\n'; }
+  CLE=$(hexa "$RACINE/outils/cle_publique.cer")
+  [ "${#CLE}" -ge 200 ] || { echo "Certificat de la clé publique illisible. Rien n'a été installé."; exit 1; }
+  for f in "$PILOTE" "$APP"; do
+    hexa "$f" | grep -qF -- "$CLE"
+    case "${PIPESTATUS[*]}" in
+      "0 1") ;;
+      *" 0") echo "$f est signé avec la clé PUBLIQUE : signe-le avec la tienne (docs/SIGNATURE.md). Rien n'a été installé."; exit 1 ;;
+      *) echo "Contrôle de la signature de $f impossible. Rien n'a été installé."; exit 1 ;;
+    esac
+  done
 fi
 
 connecter
@@ -86,7 +89,7 @@ echo "     $OUT"
 case "$OUT" in
   *Success*) ;;
   *UPDATE_INCOMPATIBLE*|*INCONSISTENT_CERTIFICATES*)
-    echo "     L'appli déjà installée a une autre signature (par exemple Camybrith). Dans cette appli, fais d'abord Réglages, Machine, « Revenir à l'appli d'origine »,"
+    echo "     L'appli déjà installée a une autre signature (par exemple Camybrith). Dans cette appli, fais d'abord Réglages, Outils, « Revenir à l'appli d'origine »,"
     echo "     puis désinstalle les deux (ses réglages seront perdus) :"
     echo "     $ADB -s $IP:5555 uninstall app.toque"
     echo "     $ADB -s $IP:5555 uninstall app.toque.pilote"

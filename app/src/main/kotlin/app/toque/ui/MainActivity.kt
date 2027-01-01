@@ -859,7 +859,7 @@ class MainActivity : Activity() {
     private fun feedKnob(step: Int, atMs: Long) {
         turnKnob(knobFilter.feed(step, atMs))
         root.removeCallbacks(knobSettle)
-        if (knobFilter.waiting) root.postDelayed(knobSettle, knobFilter.quietMs)
+        if (knobFilter.waiting) root.postDelayed(knobSettle, knobFilter.waitMs)
     }
 
     /**

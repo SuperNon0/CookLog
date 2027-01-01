@@ -5,8 +5,8 @@
 ## 1.8.1
 
 * **Molette** : la valeur ne part plus d'un coup dans l'autre sens. Les crans à contresens, envoyés par la
-  molette elle-même, sont écartés aussi quand on tourne à vitesse moyenne. Un vrai retour d'un cran compte
-  toujours, un quart de seconde après.
+  molette elle-même, sont écartés aussi quand on tourne à vitesse moyenne ou après une courte pause. Un
+  vrai retour d'un cran compte toujours, un quart de seconde après au plus.
 * **Balance** : la page dit que la molette règle le poids à atteindre, pas le poids mesuré.
 
 ### 🇬🇧 English

@@ -79,9 +79,10 @@ object RlGuard {
     /** Relancer l'appli, redémarrer le robot, mettre à jour : jamais pendant une cuisson, une pause ou une pesée. */
     fun manage(s: Snapshot?, upMs: Long, weighing: Boolean = false): String? = when {
         weighing -> tr("Une pesée est en cours : terminez-la d'abord.")
-        // Juste ouverte, l'appli ne sait pas encore si une cuisson tourne.
-        s == null -> if (upMs < 60_000L) tr("CookLog vient de s'ouvrir : réessayez dans une minute.") else null
-        s.busy || s.motorOn || s.heaterOn -> tr("Une cuisson est en cours ou en pause : arrêtez-la d'abord.")
+        // D'abord : un pilote perdu en pleine cuisson garde son dernier état.
+        s != null && (s.busy || s.motorOn || s.heaterOn) -> tr("Une cuisson est en cours ou en pause : arrêtez-la d'abord.")
+        // Juste ouverte, l'appli ne sait pas encore si une cuisson tourne : l'état est vide tant que le pilote n'a pas répondu.
+        (s == null || s.link == LinkState.OFFLINE) && upMs < 60_000L -> tr("CookLog vient de s'ouvrir : réessayez dans une minute.")
         else -> null
     }
 }

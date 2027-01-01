@@ -1118,6 +1118,7 @@
   "En ce moment : cachée": "Right now: hidden",
   "La recherche fonctionne, mais aucune version n'est encore publiée sur GitHub : il n'y a rien à installer d'ici. Pour l'instant, les nouvelles versions s'installent depuis l'ordinateur.": "The search works, but no version has been published on GitHub yet: there is nothing to install from here. For now, new versions are installed from the computer.",
   "Contrôle à distance coupé": "Remote control turned off",
+  "Le robot est arrêté, mais CookLog n'est pas affiché : l'écran reste allumé.": "The robot is stopped, but CookLog is not on screen: the screen stays on.",
   "Rien n'est en marche.": "Nothing is running.",
   "Accès root refusé sur le robot.": "Root access denied on the robot.",
   "CookLog est déjà à jour (version %s).": "CookLog is already up to date (version %s).",

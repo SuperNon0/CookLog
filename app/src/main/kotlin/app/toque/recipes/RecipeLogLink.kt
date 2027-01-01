@@ -500,6 +500,9 @@ class RecipeLogLink(private val app: ToqueApp) {
                 main.post {
                     val ui = remote
                     if (left() <= 0) later(RlResult.EXPIRED)
+                    else if (ui == null && o.type == "veille") app.machine.stop { v ->
+                        later(RlResult.refused(if (v.ok) tr("Le robot est arrêté, mais CookLog n'est pas affiché : l'écran reste allumé.") else v.message))
+                    }
                     else if (ui == null) later(hidden())
                     else ui.order(o, recipe, minOf(left(), ASK_MS)) { later(it) }
                 }

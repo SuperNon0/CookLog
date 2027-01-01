@@ -725,6 +725,29 @@ class CapturesRecipeLog : Captures() {
         waitFor("compte à rebours") { layer() != null }
         order("s1", "arreter")
         org.junit.Assert.assertTrue(answer("l5").contains("Arrêté depuis RecipeLog"))
+        // Veille : l'arrêt part toujours, même si l'écran se croit au repos (départ plus récent que le dernier état).
+        val sent = ArrayList<Int>()
+        val pilot = field(a.app.machine, "service")
+        fun pilot(m: Any?) = a.app.machine.javaClass.getDeclaredField("service").apply { isAccessible = true }.set(a.app.machine, m)
+        pilot(android.os.Messenger(android.os.Handler(android.os.Looper.getMainLooper()) { m ->
+            sent += m.what
+            m.replyTo?.send(android.os.Message.obtain(null, app.toque.machine.Ipc.REPLY, m.arg1, 0).apply { data = app.toque.machine.Ipc.verdictToBundle(app.toque.core.machine.Verdict.OK) })
+            true
+        }))
+        org.junit.Assert.assertFalse(a.snapshot.busy)
+        order("v1", "veille")
+        org.junit.Assert.assertEquals("""{"resultat":"ok"}""", answer("v1"))
+        org.junit.Assert.assertTrue("arrêt envoyé", app.toque.machine.Ipc.STOP in sent)
+        org.junit.Assert.assertEquals(true, field(a, "sleeping"))
+        // CookLog pas affiché : l'arrêt part quand même.
+        sent.clear()
+        link.remote = null
+        order("v2", "veille")
+        org.junit.Assert.assertTrue(answer("v2").contains("arrêté"))
+        org.junit.Assert.assertTrue("arrêt envoyé", app.toque.machine.Ipc.STOP in sent)
+        link.remote = field(a, "distance") as app.toque.recipes.RecipeLogLink.RemoteUi
+        pilot(pilot)
+        a.wakeScreen("essai")
         // Gestion : refusée en cuisson.
         a.app.machine.preview(ready().copy(jobActive = true, jobState = "PAUSED", jobKind = "MANUAL"))
         idle(200)

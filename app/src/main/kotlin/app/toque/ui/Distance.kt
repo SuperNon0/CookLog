@@ -76,7 +76,7 @@ class Distance(private val a: MainActivity) : RecipeLogLink.RemoteUi {
     /** Toujours permise : moteur et chauffe coupés d'abord, puis l'écran quand la machine est vraiment arrêtée. */
     private fun standby(done: (RlResult) -> Unit) {
         cancel(tr("Arrêté depuis RecipeLog"))
-        if (!a.snapshot.busy) { a.sleepScreen(); done(RlResult.OK); return }
+        // Toujours envoyé, même si l'écran se croit au repos : un départ peut être plus récent que le dernier état reçu.
         a.machine.stop { v ->
             done(if (v.ok) RlResult.OK else RlResult.refused(v.message))
             if (v.ok) sleepWhenStopped(20)

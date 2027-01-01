@@ -92,6 +92,10 @@ class RemoteTest {
         assertNotNull(RlGuard.manage(ok, 0, weighing = true))
         assertNotNull("état inconnu juste après l'ouverture", RlGuard.manage(null, 5_000))
         assertNull(RlGuard.manage(null, 90_000))
+        // L'appli rouverte pendant une cuisson part d'un état vide, avant la réponse du pilote.
+        assertNotNull("état vide juste après l'ouverture", RlGuard.manage(Snapshot(), 5_000))
+        assertNull(RlGuard.manage(Snapshot(), 90_000))
+        assertNotNull("pilote perdu en pleine cuisson", RlGuard.manage(ok.copy(jobState = "RUNNING", link = LinkState.OFFLINE), 90_000))
     }
 
     @Test fun stateTellsTheSession() {

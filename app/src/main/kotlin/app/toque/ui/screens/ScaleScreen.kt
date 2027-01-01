@@ -73,7 +73,7 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
         left.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
 
         val tHead = Ui.horizontal(c)
-        tHead.addView(Ui.label(c, tr("Poids à atteindre"), Ui.TEXT2, 12f), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        tHead.addView(Ui.label(c, tr("Poids à atteindre (molette)"), Ui.TEXT2, 12f), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         left.addView(tHead)
         val tRow = Ui.horizontal(c)
         targets = Ui.horizontal(c)

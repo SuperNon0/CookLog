@@ -413,6 +413,8 @@ class MainActivity : Activity() {
     /** Crans pas encore montrés : appliqués ensemble à la prochaine image, aucun n'est perdu. */
     private var knobSteps = 0
     private val knobFlush = Runnable { flushKnob() }
+    /** La molette s'est arrêtée sur un changement de sens : il compte maintenant. */
+    private val knobSettle = Runnable { turnKnob(knobFilter.settle()) }
     var knobListener: ((KeyEvent) -> Unit)? = null
 
     val prefs: Prefs get() = app.prefs
@@ -776,6 +778,7 @@ class MainActivity : Activity() {
     private fun show(s: Screen, sens: Int = 0) {
         // Des crans tournés sur la page d'avant ne règlent rien sur celle-ci.
         knobSteps = 0
+        knobFilter.settle() // crans de la page d'avant
         root.removeCallbacks(knobFlush)
         content.removeAllViews()
         val v = s.view
@@ -838,17 +841,25 @@ class MainActivity : Activity() {
             val s = current
             if (s != null && currentFocus !is android.widget.EditText) {
                 if (left || right) {
-                    turnKnob(knobFilter.feed(if (right) 1 else -1, event.eventTime))
+                    feedKnob(if (right) 1 else -1, event.eventTime)
                     return true
                 }
                 if (press) {
                     // Les derniers crans d'abord : l'appui porte sur la valeur choisie.
+                    root.removeCallbacks(knobSettle)
+                    turnKnob(knobFilter.settle())
                     flushKnob()
                     if (s.onKnobPress()) return true
                 }
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun feedKnob(step: Int, atMs: Long) {
+        turnKnob(knobFilter.feed(step, atMs))
+        root.removeCallbacks(knobSettle)
+        if (knobFilter.waiting) root.postDelayed(knobSettle, knobFilter.quietMs)
     }
 
     /**
@@ -886,7 +897,7 @@ class MainActivity : Activity() {
             val v = event.getAxisValue(AXIS_SCROLL).let { if (it == 0f) -event.getAxisValue(MotionEvent.AXIS_VSCROLL) else it }
             if (v != 0f && overlay.visibility != View.VISIBLE) {
                 // Un évènement peut porter plusieurs crans : tous comptent.
-                repeat(Math.round(kotlin.math.abs(v)).coerceIn(1, 20)) { turnKnob(knobFilter.feed(if (v > 0) 1 else -1, event.eventTime)) }
+                repeat(Math.round(kotlin.math.abs(v)).coerceIn(1, 20)) { feedKnob(if (v > 0) 1 else -1, event.eventTime) }
                 return true
             }
         }

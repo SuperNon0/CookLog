@@ -47,7 +47,7 @@ PILOTE="$D/$PILOTE"; APP="$D/$APP"
 if [ "$NOM" = CookLog ]; then
   # Le certificat est écrit tel quel dans un APK signé : on y cherche celui de la clé publique.
   # Comparaison en hexadécimal, avec des commandes présentes partout, y compris dans Git Bash (sans Python).
-  hexa() { od -An -v -tx1 "$1" | tr -d ' \r\n'; }
+  hexa() ( set -o pipefail; od -An -v -tx1 "$1" | tr -d ' \r\n' )
   CLE=$(hexa "$RACINE/outils/cle_publique.cer")
   [ "${#CLE}" -ge 200 ] || { echo "Certificat de la clé publique illisible. Rien n'a été installé."; exit 1; }
   for f in "$PILOTE" "$APP"; do

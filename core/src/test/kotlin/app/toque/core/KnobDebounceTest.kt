@@ -13,7 +13,7 @@ class KnobDebounceTest {
             t += tok.drop(1).toLong()
             sum += f.feed(if (tok[0] == 'R') 1 else -1, t)
         }
-        return sum
+        return sum + f.settle()
     }
 
     @Test fun strayStepsWhileTurningFastAreIgnored() {
@@ -38,6 +38,29 @@ class KnobDebounceTest {
         // On a dépassé de deux crans et on revient aussitôt, sans attendre un quart de seconde.
         assertEquals(6 - 2, run(KnobDebounce(), "R0 R40 R40 R40 R40 R40 L120 L110"))
         assertEquals(3 - 1, run(KnobDebounce(), "R0 R30 R30 L95"))
+    }
+
+    @Test fun straysAtMediumSpeedNeverGoBackwards() {
+        // Essai de Noë (2027-01-01) : tournée longtemps, la valeur repartait d'un coup dans l'autre sens.
+        // Les parasites arrivent aussi entre 90 et 250 ms : rien ne doit reculer, à aucun moment.
+        for (gap in listOf(20, 50, 95, 120, 180, 240)) for ((v, d) in listOf("L" to -1, "R" to 1)) {
+            val w = if (v == "L") "R" else "L"
+            val f = KnobDebounce()
+            var t = 1000L
+            var sum = 0
+            for (tok in "$v $v $v $w $v $v $w $w $v $v $v $w $v".split(" ")) {
+                t += gap
+                val n = f.feed(if (tok == "R") 1 else -1, t)
+                assertEquals("recul à $gap ms", true, n * d >= 0)
+                sum += n
+            }
+            assertEquals(9 * d, sum)
+            assertEquals(4, f.ignored)
+        }
+    }
+
+    @Test fun lastStrayStepIsDropped() {
+        assertEquals(-3, run(KnobDebounce(), "L0 L50 L50 R30"))
     }
 
     @Test fun veryFastTurnKeepsEveryStep() {

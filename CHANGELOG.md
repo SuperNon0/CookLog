@@ -2,6 +2,18 @@
 
 🇫🇷 Français, puis 🇬🇧 English.
 
+## 1.8.1
+
+* **Molette** : la valeur ne part plus d'un coup dans l'autre sens. Les crans à contresens, envoyés par la
+  molette elle-même, sont écartés aussi quand on tourne à vitesse moyenne. Un vrai retour d'un cran compte
+  toujours, un quart de seconde après.
+* **Balance** : la page dit que la molette règle le poids à atteindre, pas le poids mesuré.
+
+### 🇬🇧 English
+
+* **Knob**: the value no longer jumps the other way. Stray reverse clicks are also dropped at medium speed.
+* **Scale**: the page says that the knob sets the target weight, not the measured one.
+
 ## 1.8.0
 
 ### Après le premier essai sur le robot

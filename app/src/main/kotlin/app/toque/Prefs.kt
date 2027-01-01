@@ -49,6 +49,13 @@ class Prefs(context: Context) {
             p.edit().putString("theme", v).commit()
         }
 
+    /** Couleur choisie, comme sur les sites de Noë : « lavande » (défaut), « or », « ambre », « corail » ou « rose ». */
+    var accent: String
+        get() = p.getString("accent", "lavande") ?: "lavande"
+        set(v) {
+            p.edit().putString("accent", v).commit()
+        }
+
     var twinHost: String
         get() = p.getString("twinHost", "127.0.0.1") ?: "127.0.0.1"
         set(v) {
@@ -142,17 +149,17 @@ class Prefs(context: Context) {
         }
 
     /** Dernière recherche automatique d'une nouvelle version (ms). */
+    /** Pendant la veille : grande horloge, ou écran noir. */
+    var sleepClock: Boolean
+        get() = p.getBoolean("sleepClock", true)
+        set(v) {
+            p.edit().putBoolean("sleepClock", v).commit()
+        }
+
     var lastUpdateCheck: Long
         get() = p.getLong("lastUpdateCheck", 0L)
         set(v) {
             p.edit().putLong("lastUpdateCheck", v).commit()
-        }
-
-    /** Canal bêta : proposer aussi les versions de test de la branche beta (docs/BETA.md). */
-    var betaUpdates: Boolean
-        get() = p.getBoolean("betaUpdates", false)
-        set(v) {
-            p.edit().putBoolean("betaUpdates", v).commit()
         }
 
     /** Code couleur sur l'anneau de la molette (problème, pause, à vous, en cours). */
@@ -183,12 +190,40 @@ class Prefs(context: Context) {
         get() = p.getString("mqttTopic", "camybrith") ?: "camybrith"
         set(v) { p.edit().putString("mqttTopic", v).commit() }
 
+    // ---- RecipeLog
+    /** Site relié (« https://… »), vide si aucun. En changer efface la clé : elle ne sert qu'au site qui l'a donnée. */
+    val recipelogSite: String get() = p.getString("recipelogSite", "") ?: ""
+    /** Clé du robot, donnée une seule fois par RecipeLog à la liaison. */
+    val recipelogKey: String get() = p.getString("recipelogKey", "") ?: ""
+    fun setRecipelog(site: String, key: String) {
+        p.edit().putString("recipelogSite", site).putString("recipelogKey", key).remove("recipelogName").remove("recipelogRights").commit()
+    }
+    var recipelogName: String
+        get() = p.getString("recipelogName", "") ?: ""
+        set(v) { p.edit().putString("recipelogName", v).commit() }
+    /** Droits de ce robot dans RecipeLog : lire, ecrire, etat, piloter. */
+    var recipelogRights: Set<String>
+        get() = (p.getString("recipelogRights", "") ?: "").split(',').filter { it.isNotEmpty() }.toSet()
+        set(v) { p.edit().putString("recipelogRights", v.joinToString(",")).commit() }
+    var recipelogSyncMs: Long
+        get() = p.getLong("recipelogSyncMs", 0L)
+        set(v) { p.edit().putLong("recipelogSyncMs", v).commit() }
+
     /** Anneau de la molette pendant la veille de l'écran : « normal », « veilleuse » ou « eteint ». */
     var knobStandby: String
         get() = p.getString("knobStandby", "veilleuse") ?: "veilleuse"
         set(v) {
             p.edit().putString("knobStandby", v).commit()
         }
+
+    /** Son choisi pour un moment ([Sounds.Kind.file]) ; vide : celui de l'appli, ou le fichier personnel s'il y en a un. */
+    fun soundChoice(file: String): String = p.getString("son.$file", "") ?: ""
+    fun setSoundChoice(file: String, choice: String) { p.edit().putString("son.$file", choice).commit() }
+
+    /** « Mon frigo » : retiré à la demande de Noë, gardé dans le code. Mettre true pour le remettre. */
+    var fridge: Boolean
+        get() = p.getBoolean("fridge", false)
+        set(v) { p.edit().putBoolean("fridge", v).commit() }
 
     /** Petit son à chaque appui sur un bouton (si les sons sont activés). */
     var keySound: Boolean
@@ -216,27 +251,6 @@ class Prefs(context: Context) {
         set(v) {
             p.edit().putBoolean("autoSync", v).commit()
         }
-
-    /** Éditeur de recettes web (serveur sur le réseau local) : arrêté tant qu'on ne l'active pas. */
-    var editorEnabled: Boolean
-        get() = p.getBoolean("editorEnabled", false)
-        set(v) {
-            p.edit().putBoolean("editorEnabled", v).commit()
-        }
-
-    /** Clé à saisir dans la page de l'éditeur (ou portée par le QR code) ; tirée au hasard à la première lecture. */
-    var editorCode: String
-        get() = p.getString("editorCode", null)?.takeIf { it.isNotEmpty() && !app.toque.editeur.AccessCode.isLegacy(it) } ?: newEditorCode()
-        set(v) {
-            p.edit().putString("editorCode", v).commit()
-        }
-
-    /** Nouveau code de l'éditeur (les navigateurs déjà connectés devront le saisir). */
-    fun newEditorCode(): String {
-        val code = app.toque.editeur.AccessCode.generate()
-        editorCode = code
-        return code
-    }
 
     var lastSyncMs: Long
         get() = p.getLong("lastSyncMs", 0)
@@ -324,6 +338,18 @@ class Prefs(context: Context) {
         get() = p.getInt("guidedStep", 0)
         set(v) {
             p.edit().putInt("guidedStep", v).commit()
+        }
+
+    /** Source ouverte par « Recettes » (nom de [app.toque.ui.Section]). */
+    var recipeSource: String
+        get() = p.getString("recipeSource", null) ?: "RECIPES"
+        set(v) { p.edit().putString("recipeSource", v).apply() }
+
+    /** Multiplicateur des quantités de la recette guidée. */
+    var guidedFactor: Double
+        get() = p.getFloat("guidedFactor", 1f).toDouble()
+        set(v) {
+            p.edit().putFloat("guidedFactor", v.toFloat()).commit()
         }
 
     companion object {

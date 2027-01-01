@@ -35,10 +35,8 @@ convierte en un pesaje guiado. La app también habla alemán. Todos los detalles
 
 | | |
 |---|---|
-| ![Editor en el robot](docs/images/editeur-reglages.png) | ![Receta importada](docs/images/recette-importee.png) |
-| **Editor de recetas**: escanea el código QR con el móvil | **Receta importada desde un enlace**, con sus pesajes |
-| <img src="docs/images/editeur-liste.png" width="200"> <img src="docs/images/editeur-pesee.png" width="200"> | ![Pesaje guiado](docs/images/pesee-importee.png) |
-| **En el móvil**: tus recetas y sus pasos | **Pesaje guiado** en el robot |
+| ![Receta importada](docs/images/recette-importee.png) | ![Pesaje guiado](docs/images/pesee-importee.png) |
+| **Receta importada desde un enlace**, con sus pesajes | **Pesaje guiado** en el robot |
 
 | | |
 |---|---|

@@ -50,32 +50,25 @@ class Updater(private val context: Context) {
     @Suppress("DEPRECATION")
     private val pilotCode: Int = try { context.packageManager.getPackageInfo(Ipc.PILOT_PACKAGE, 0).versionCode } catch (_: Exception) { -1 }
 
-    /** Dernière version publiée (lève [Failure] avec un message lisible). */
-    fun latest(): Release = fetchRelease(Releases.LATEST_URL)!!
+    /** Dernière version publiée, ou null s'il n'y en a aucune (lève [Failure] avec un message lisible). */
+    fun latest(): Release? = fetchRelease(Releases.LATEST_URL)
 
-    /** Dernière bêta (branche beta), ou null s'il n'y en a pas. */
-    fun latestBeta(): Release? = fetchRelease(Releases.BETA_URL, missingOk = true)
+    /** Résultat d'une recherche : [newer] si une version plus récente est publiée, [published] faux si rien ne l'est encore. */
+    class Check(val newer: Release?, val published: Boolean)
 
-    /**
-     * La version à proposer, ou null si l'appli est à jour. Avec [beta], la bêta est proposée dès
-     * que c'est une autre construction que celle installée (voir Releases.pick).
-     */
-    fun check(beta: Boolean): Release? {
-        // Canal bêta : la bêta suffit si la version publique ne répond pas.
-        val stable: Release? = if (beta) (try { latest() } catch (_: Failure) { null }) else latest()
-        val b = if (beta) latestBeta() else null
-        val r = Releases.pick(stable, b, installedVersion, beta)
-        log.write("maj", "proposée : ${r?.let { if (it.beta) "bêta ${it.version} (${it.commit.take(7)})" else it.version } ?: "aucune"}" +
-            " (installée : $installedVersion${if (beta) ", canal bêta" else ""})")
-        return r
+    fun check(): Check {
+        val last = latest()
+        val r = last?.takeIf { isNewer(it) }
+        log.write("maj", "proposée : ${r?.version ?: "aucune"} (publiée : ${last?.version ?: "aucune"}, installée : $installedVersion)")
+        return Check(r, last != null)
     }
 
-    private fun fetchRelease(url: String, missingOk: Boolean = false): Release? {
+    private fun fetchRelease(url: String): Release? {
         val c = open(url, "application/vnd.github+json")
         try {
             when (val code = c.responseCode) {
                 200 -> {}
-                404 -> if (missingOk) return null else throw Failure(tr("Aucune version publiée sur GitHub pour l'instant"))
+                404 -> return null
                 403, 429 -> throw Failure(tr("GitHub limite les vérifications : réessayez dans une heure"))
                 else -> throw Failure(tr("GitHub a répondu %d", code))
             }
@@ -156,7 +149,7 @@ class Updater(private val context: Context) {
         val pi = context.packageManager.getPackageArchiveInfo(file.path, 0)
         if (pi == null || pi.packageName != Ipc.PILOT_PACKAGE) {
             file.delete()
-            throw Failure(tr("Le fichier téléchargé n'est pas le pilote moteur de Camybrith Cooking"))
+            throw Failure(tr("Le fichier téléchargé n'est pas le pilote moteur de CookLog"))
         }
         if (pi.versionCode < pilotCode) { file.delete(); throw Failure(tr("Cette version est plus ancienne que celle installée")) }
         if (pi.versionCode == pilotCode && !sameCodeOk) { file.delete(); return null }
@@ -171,7 +164,7 @@ class Updater(private val context: Context) {
     private fun verify(file: File, sameCodeOk: Boolean = false) {
         val pi = context.packageManager.getPackageArchiveInfo(file.path, 0)
         if (pi == null) { file.delete(); throw Failure(tr("Le fichier téléchargé n'est pas une appli valide")) }
-        if (pi.packageName != context.packageName) { file.delete(); throw Failure(tr("Le fichier téléchargé n'est pas Camybrith Cooking")) }
+        if (pi.packageName != context.packageName) { file.delete(); throw Failure(tr("Le fichier téléchargé n'est pas CookLog")) }
         if (pi.versionCode < installedCode || (pi.versionCode == installedCode && !sameCodeOk)) {
             file.delete(); throw Failure(tr("Cette version n'est pas plus récente que celle installée"))
         }
@@ -226,7 +219,7 @@ class Updater(private val context: Context) {
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
         c.instanceFollowRedirects = true
-        c.setRequestProperty("User-Agent", "CamybrithCooking/$installedVersion (Android)")
+        c.setRequestProperty("User-Agent", "CookLog/$installedVersion (Android)")
         c.setRequestProperty("Accept", accept)
         return c
     }
@@ -245,7 +238,7 @@ class Updater(private val context: Context) {
 
         fun explain(result: String): String = when {
             result.contains("UPDATE_INCOMPATIBLE") || result.contains("SIGNATURE") ->
-                tr("La version installée n'a pas la même signature. Désinstallez Camybrith Cooking une fois, puis installez la version de GitHub.")
+                tr("La version installée n'a pas la même signature. Désinstallez CookLog une fois, puis installez la version de GitHub.")
             result.contains("INSUFFICIENT_STORAGE") -> tr("Espace de stockage insuffisant sur le robot")
             result.contains("VERSION_DOWNGRADE") -> tr("Cette version est plus ancienne que celle installée")
             result.contains("OLDER_SDK") -> tr("Cette version n'est pas compatible avec ce robot")
@@ -282,7 +275,7 @@ class UpdatedReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val app = ToqueApp.of(c)
         val version = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName } catch (_: Exception) { "?" }
-        app.log.write("maj", "Camybrith Cooking mis à jour en version $version")
+        app.log.write("maj", "CookLog mis à jour en version $version")
         try {
             c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {

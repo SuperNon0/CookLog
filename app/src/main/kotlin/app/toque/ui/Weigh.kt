@@ -31,8 +31,8 @@ class WeighSession(private val a: MainActivity, target: WeighTarget) {
     val info = Ui.vertical(a)
     private val swatch = View(a)
     private val nameView = Ui.ellipsize(Ui.text(a, "", 17f, Ui.TEXT2))
-    private val reading = Ui.text(a, "", 104f, Ui.TEXT, Ui.LIGHT)
-    private val unitView = Ui.text(a, "", 36f, Ui.TEXT2, Ui.LIGHT)
+    private val reading = Ui.text(a, "", 104f, Ui.TEXT, Ui.CHIFFRE)
+    private val unitView = Ui.text(a, "", 36f, Ui.TEXT2, Ui.CHIFFRE)
     private val ofView = Ui.text(a, "", 21f, Ui.TEXT3)
     private val note = Ui.text(a, "", 14.5f, Ui.TEXT3).apply { setLineSpacing(0f, 1.15f) }
     private val stateChip = Ui.chip(a, "", Icon.Kind.SCALE, Ui.TEXT2, Ui.SURFACE2, 17f)
@@ -78,6 +78,8 @@ class WeighSession(private val a: MainActivity, target: WeighTarget) {
         note.text = if (t.unit.volume) tr("La balance pèse en grammes : %s font environ %d g. L'appli convertit pour vous.",
             format(t.amount, t.unit) + " " + unitLabel(t.unit) + if (t.label.isNotEmpty()) " " + tr("de %s", t.label) else "", t.grams)
         else tr("Le zéro est fait tout seul en arrivant sur cette pesée.")
+        if (t.tooHeavy) note.text = tr("Plus de %d g : la balance ne va pas jusque-là. Pesez en plusieurs fois.", Weighing.MAX_GRAMS)
+        note.setTextColor(if (t.tooHeavy) Ui.WARN else Ui.TEXT3)
         reading.text = "0"
         update(a.snapshot)
     }
@@ -120,7 +122,10 @@ class WeighSession(private val a: MainActivity, target: WeighTarget) {
             val prev = lastState
             lastState = st
             if (prev != null) when (st) {
-                WeighState.OK -> a.beep(true)
+                WeighState.OK -> {
+                    a.beep(true)
+                    Ui.chipIcon(stateChip)?.let { Anim.gonfler(it) }
+                }
                 WeighState.OVER -> a.beep(false)
                 else -> Unit
             }
@@ -140,7 +145,7 @@ class WeighSession(private val a: MainActivity, target: WeighTarget) {
     /** Le verre doseur dans une carte, centré. */
     fun gaugeCard(width: Int = 330): FrameLayout {
         val card = FrameLayout(a)
-        card.background = Ui.round(Ui.SURFACE, 24f)
+        card.background = Ui.carte()
         Ui.lift(card)
         card.setPadding(Ui.u(22), Ui.u(22), Ui.u(14), Ui.u(22))
         card.addView(gauge, Ui.flp(Ui.u(width - 36 - 60), Ui.MATCH, Gravity.CENTER))

@@ -25,7 +25,7 @@ class Fridge(private val app: ToqueApp) {
     private val have = LinkedHashSet((store.getString("items", "") ?: "").split('\n').filter { it.isNotBlank() })
 
     /** Les ingrédients des rayons et les règles sont en français : pas de frigo dans les autres langues. */
-    val available: Boolean get() = I18n.code == "fr"
+    val available: Boolean get() = app.prefs.fridge && I18n.code == "fr"
 
     val shelves: List<FridgeShelf> by lazy {
         try {

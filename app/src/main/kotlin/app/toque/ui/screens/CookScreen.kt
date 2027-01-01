@@ -5,6 +5,8 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.core.cooking.JobOrigin
+import app.toque.core.cooking.KeepWarm
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.EventType
@@ -12,15 +14,20 @@ import app.toque.core.machine.JobKind
 import app.toque.core.machine.JobSpec
 import app.toque.core.machine.JobState
 import app.toque.core.machine.MachineEvent
+import app.toque.core.machine.Programs
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.machine.TemperatureTable
 import app.toque.core.recipes.Ingredients
+import app.toque.core.recipes.KitchenTimer
 import app.toque.core.recipes.Quantities
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.Scaling
 import app.toque.core.recipes.StepProgram
+import app.toque.core.recipes.StepTimer
 import app.toque.core.recipes.WeighState
 import app.toque.core.recipes.WeighTarget
+import app.toque.core.recipes.Weighing
 import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
@@ -36,24 +43,34 @@ import app.toque.ui.WeighSession
  * eux partent ensemble, en un seul programme : la machine passe de l'un à l'autre sans arrêter
  * la lame (sauf changement de sens). La progression est mémorisée (reprise après coupure).
  */
-class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a) {
+class CookScreen(a: MainActivity, base: Recipe, startStep: Int, factor: Double = 1.0) : Screen(a) {
+    /** Multiplicateur des quantités : durées, températures et vitesses restent celles de la recette. */
+    val factor = Scaling.clamp(factor)
+    val recipe = Scaling.scale(base, factor)
     override val title = recipe.title
     override val section = Section.RECIPES
     /** Aucun programme ne tourne : la recette attend la personne (pesée, geste, étape à lancer). */
     override val cookWaiting: Boolean get() = !a.snapshot.busy
     override val subtitle: String
-        get() = if (recipe.steps.isEmpty()) "" else tr("Étape %d sur %d", index + 1, recipe.steps.size)
+        get() {
+            if (recipe.steps.isEmpty()) return ""
+            // Les minuteurs des autres étapes restent visibles.
+            val t = a.timers.next?.takeIf { !it.isFor(recipe.id, index) }
+            return tr("Étape %d sur %d", index + 1, recipe.steps.size) +
+                recipe.steps[index].part.let { if (it.isEmpty()) "" else " · $it" } +
+                (if (Scaling.isOne(factor)) "" else " · ×" + Scaling.label(factor)) +
+                if (t != null) " · " + tr("Minuteur : %s", Ui.clock(t.remainingMs)) else ""
+        }
     var index = startStep.coerceIn(0, maxOf(0, recipe.steps.size - 1))
         private set
-    private val reviewed = HashSet<Int>()
-    private val done = HashSet<Int>()
-    private var launchedStep = -1
-    /** Étapes couvertes par le programme lancé (plusieurs quand elles sont enchaînées). */
-    private var launchedCount = 1
-    /** Dernière phase de la série vue à l'écran (on ne suit que les changements de phase). */
-    private var seenPhase = -1
-    /** « Mixer quand même » à chaud déjà accepté pendant cette recette : pas de nouvelle question. */
-    private var hotBlendOk = false
+    /** Étapes faites, programme lancé : gardés par l'appli, pour les retrouver après un tour sur un autre écran. */
+    private val progress = a.app.cuisine.progress(recipe.id, this.factor)
+    private val reviewed get() = progress.reviewed
+    private val done get() = progress.done
+    private var launchedStep by progress::launchedStep
+    private var launchedCount by progress::launchedCount
+    private var seenPhase by progress::seenPhase
+    private var hotBlendOk by progress::hotBlendOk
     /** Message fixe de l'étape (vérification, refus), réaffiché hors cuisson. */
     private var panelInfo = ""
 
@@ -64,6 +81,9 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
     private lateinit var panel: LinearLayout
     private lateinit var prevBtn: LinearLayout
     private lateinit var nextBtn: LinearLayout
+    private lateinit var left: LinearLayout
+    /** « Peser un ingrédient » d'une étape sans panneau, à côté de « Suivant ». */
+    private lateinit var weighBtn: LinearLayout
     /** Pesée de l'étape (cible donnée par la recette), affichée dans la page. */
     private var weigh: WeighSession? = null
     /** Pesée lancée depuis une quantité repérée dans le texte, dans une fenêtre. */
@@ -80,8 +100,10 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
         root.addView(segments, Ui.lp(Ui.MATCH, Ui.u(6), b = 16))
 
         val body = Ui.horizontal(c, Gravity.TOP)
-        val left = Ui.vertical(c)
-        text = Ui.text(c, "", 29f, Ui.TEXT, Ui.LIGHT).apply { setLineSpacing(0f, 1.2f) }
+        left = Ui.vertical(c)
+        if (!Scaling.isOne(factor)) left.addView(Ui.chip(c, tr("Quantités ×%s. Durées de la recette à ×1, vérifiez la cuisson", Scaling.label(factor)),
+            Icon.Kind.SCALE, Ui.WARN, Ui.WARN_SOFT, 14.5f), Ui.lp(Ui.WRAP, Ui.WRAP, b = 12))
+        text = Ui.text(c, "", 29f, Ui.TEXT, Ui.REGULAR).apply { setLineSpacing(0f, 1.2f) }
         left.addView(Ui.scroll(c, text), LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         bottom = FrameLayout(c)
         left.addView(bottom, Ui.lp(t = 12))
@@ -89,7 +111,7 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
 
         side = FrameLayout(c)
         panel = Ui.vertical(c)
-        panel.background = Ui.round(Ui.SURFACE, 24f)
+        panel.background = Ui.carte()
         Ui.lift(panel)
         panel.setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(16))
         body.addView(side, LinearLayout.LayoutParams(Ui.u(330), Ui.MATCH))
@@ -99,6 +121,8 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
         prevBtn = Ui.button(c, tr("Précédent"), Ui.Style.GHOST, Icon.Kind.BACK, height = 54, textSize = 17f) { go(index - 1) }
         nav.addView(prevBtn)
         nav.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
+        weighBtn = Ui.button(c, tr("Peser un ingrédient"), Ui.Style.GHOST, Icon.Kind.SCALE, height = 54, textSize = 17f) { chooseWeigh() }
+        nav.addView(weighBtn, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
         nextBtn = Ui.button(c, tr("Suivant"), Ui.Style.SECONDARY, Icon.Kind.CHEVRON, height = 54, textSize = 17f, iconAfter = true) { next() }
         nav.addView(nextBtn)
         root.addView(nav, Ui.lp(t = 12))
@@ -109,17 +133,24 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
     private fun next() {
         if (index >= recipe.steps.size - 1) {
             a.prefs.guidedRecipe = ""
+            a.app.cuisine.endProgress()
             a.sound(app.toque.Sounds.Kind.RECIPE)
             a.toast(tr("Bon appétit !"), Ui.OK)
             a.back()
         } else go(index + 1)
     }
 
+    /** Retient où en est la recette, pour la reprendre depuis l'accueil. */
+    private fun remember(step: Int) {
+        a.prefs.guidedRecipe = recipe.id
+        a.prefs.guidedStep = step
+        a.prefs.guidedFactor = factor
+    }
+
     private fun go(i: Int) {
         if (i < 0 || i >= recipe.steps.size) return
         index = i
-        a.prefs.guidedRecipe = recipe.id
-        a.prefs.guidedStep = index
+        remember(index)
         a.app.cooking = recipe to index
         render()
     }
@@ -137,13 +168,14 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
         side.removeAllViews()
         (panel.parent as? android.view.ViewGroup)?.removeView(panel)
         weigh = null
+        gestes(false)
         if (n == 0) {
             text.text = tr("Cette recette ne contient pas d'étapes.")
             panel.removeAllViews()
             return
         }
         val step = recipe.steps[index]
-        text.text = step.text.ifBlank { step.machine?.summary ?: "" }
+        text.text = step.text.ifBlank { step.machine?.summary ?: step.timer?.let { tr("Minuteur : %s", it.summary) } ?: "" }
         Ui.setButtonEnabled(prevBtn, index > 0)
         Ui.buttonText(nextBtn)?.text = if (index == n - 1) tr("Terminer") else tr("Suivant")
         val w = step.weigh
@@ -169,15 +201,28 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
                 side.addView(stack, Ui.flp())
             }
         } else {
-            buildPanel()
-            side.addView(panel, Ui.flp())
+            // Un geste à faire sans le robot : rien à régler, le texte prend toute la place.
+            if (step.machine == null && step.timer == null) gestes(true)
+            else {
+                buildPanel()
+                side.addView(panel, Ui.flp())
+            }
             // Quantités écrites dans l'étape ; sinon (recettes Thermomix) ingrédients cités, avec les
             // grammes de la liste des ingrédients.
             val found = Quantities.find(step.text, recipe.allIngredients).ifEmpty { Quantities.mentioned(step.text, recipe.allIngredients) }
             if (found.isNotEmpty()) bottom.addView(quantityChips(found), Ui.flp(Ui.MATCH, Ui.WRAP))
         }
-        highlightNext(false)
+        highlightNext(side.visibility == View.GONE)
         onSnapshot(a.snapshot)
+    }
+
+    /** Étape sans robot ni minuteur : pas de panneau, texte plus grand, « Suivant » mis en avant. */
+    private fun gestes(oui: Boolean) {
+        side.visibility = if (oui) View.GONE else View.VISIBLE
+        (left.layoutParams as LinearLayout.LayoutParams).rightMargin = if (oui) 0 else Ui.u(20)
+        left.requestLayout()
+        text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.uf(if (oui) 36f else 29f))
+        weighBtn.visibility = if (oui && Quantities.weighable(recipe.allIngredients).isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     /** Ingrédient de la recette dont la quantité en grammes est celle d'une pesée. */
@@ -186,7 +231,7 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
     }
 
     private fun highlightNext(on: Boolean) {
-        nextBtn.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else Ui.SURFACE2, 27f), 27f)
+        nextBtn.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else Ui.SURFACE2, Ui.R_BOUTON), Ui.R_BOUTON)
         Ui.buttonText(nextBtn)?.setTextColor(if (on) Ui.ON_ACCENT else Ui.TEXT)
         Ui.buttonIcon(nextBtn)?.color = if (on) Ui.ON_ACCENT else Ui.TEXT
     }
@@ -205,7 +250,8 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
             Ui.lift(chip, 1f)
             chip.addView(View(c).apply { background = Ui.round(col, 8f, Ui.shade(col, 0.72f), 1.2f) },
                 LinearLayout.LayoutParams(Ui.u(16), Ui.u(16)).apply { rightMargin = Ui.u(9) })
-            chip.addView(Ui.text(c, WeighSession.format(t.amount, t.unit) + " " + t.unit.symbol + " " + t.label, 16f, Ui.TEXT, Ui.MEDIUM))
+            chip.addView(Ui.text(c, WeighSession.format(t.amount, t.unit) + " " + t.unit.symbol + " " + t.label +
+                if (t.tooHeavy) " · " + tr("plus de %d g", Weighing.MAX_GRAMS) else "", 16f, if (t.tooHeavy) Ui.WARN else Ui.TEXT, Ui.MEDIUM))
             chip.isClickable = true
             chip.tap { openWeigh(found, i) }
             row.addView(chip, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
@@ -222,7 +268,7 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
         val session = WeighSession(a, items[start])
         popup = session
         val card = Ui.vertical(c)
-        card.background = Ui.round(Ui.BG, 28f)
+        card.background = Ui.feuille(Ui.BG)
         card.setPadding(Ui.u(26), Ui.u(20), Ui.u(22), Ui.u(20))
         val head = Ui.horizontal(c)
         head.addView(Ui.badge(c, Icon.Kind.SCALE, Ui.COOL, Ui.COOL_SOFT, 42), LinearLayout.LayoutParams(Ui.u(42), Ui.u(42)).apply { rightMargin = Ui.u(12) })
@@ -281,7 +327,7 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
     /** Met en avant le bouton de la fenêtre de pesée quand la quantité en cours est atteinte. */
     private fun highlightPopupNext(on: Boolean) {
         val next = popupNext ?: return
-        next.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else Ui.SURFACE2, 26f), 26f)
+        next.background = Ui.pressable(Ui.round(if (on) Ui.ACCENT else Ui.SURFACE2, Ui.R_BOUTON), Ui.R_BOUTON)
         Ui.buttonText(next)?.setTextColor(if (on) Ui.ON_ACCENT else Ui.TEXT)
         Ui.buttonIcon(next)?.color = if (on) Ui.ON_ACCENT else Ui.TEXT
     }
@@ -300,7 +346,13 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
         panel.removeAllViews()
         turboBtn = null
         reviewBtn = null
+        timerClock = null
         val m = recipe.steps[index].machine
+        val timer = recipe.steps[index].timer
+        if (m == null && timer != null) {
+            buildTimerPanel(timer)
+            return
+        }
         if (m == null) {
             val box = Ui.vertical(c, Gravity.CENTER)
             box.addView(Ui.badge(c, Icon.Kind.CHECK, Ui.TEXT2, Ui.SURFACE2, 56))
@@ -318,7 +370,8 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
             StepProgram.TOAST -> Icon.Kind.FLAME
             StepProgram.TURBO -> Icon.Kind.BOLT
             StepProgram.MANUAL -> Icon.Kind.POT
-            StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> Icon.Kind.THERMO
+            StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT, StepProgram.KETTLE -> Icon.Kind.THERMO
+            StepProgram.RICE, StepProgram.EGGS -> Icon.Kind.POT
             StepProgram.PUREE, StepProgram.SMOOTHIE -> Icon.Kind.BLADE
         }
         val kindName = when (m.program) {
@@ -327,7 +380,8 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
             StepProgram.STEAM -> JobKind.STEAM.label
             StepProgram.TOAST -> JobKind.TOAST.label
             StepProgram.TURBO -> JobKind.TURBO.label
-            StepProgram.PUREE, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> m.program.smart!!.label
+            StepProgram.PUREE, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT,
+            StepProgram.KETTLE, StepProgram.RICE, StepProgram.EGGS -> m.program.smart!!.label
         }
         if (compact) {
             panel.addView(Ui.chip(c, m.summary, kindIcon, Ui.ACCENT, Ui.ACCENT_SOFT, 15f), Ui.lp(Ui.WRAP, Ui.WRAP))
@@ -343,14 +397,20 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
                 r.setPadding(0, Ui.u(9), 0, Ui.u(9))
                 r.addView(Icon(c, icon, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(20), Ui.u(20)).apply { rightMargin = Ui.u(10) })
                 r.addView(Ui.text(c, label, 15.5f, Ui.TEXT2), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-                r.addView(Ui.text(c, value, 25f, color, Ui.LIGHT))
+                r.addView(Ui.text(c, value, 25f, color, Ui.CHIFFRE))
                 if (grid.childCount > 0) grid.addView(Ui.divider(c))
                 grid.addView(r)
             }
             if (m.program == StepProgram.TURBO) {
                 line(Icon.Kind.BOLT, tr("Impulsions"), if (m.pulses > 0) "× ${m.pulses}" else tr("au besoin"))
             } else {
+                if (m.preheat == true) line(Icon.Kind.STEAM, tr("Préchauffage"), Ui.duration((Programs.STEAM_PREHEAT_MS / 1000).toInt()))
                 line(Icon.Kind.CLOCK, tr("Durée"), Ui.duration(m.seconds))
+                val smart = m.program.smart
+                if (smart != null && smart.heated) {
+                    val t = if (m.tempC > 0) m.tempC else smart.defaultC
+                    line(Icon.Kind.THERMO, tr("Température"), "$t °C", Ui.tempColor(t))
+                }
                 if (m.program == StepProgram.MANUAL) {
                     line(Icon.Kind.THERMO, tr("Température"), if (m.tempC > 0) "${TemperatureTable.current.celsius(m.temperatureLevel)} °C" else "—",
                         if (m.tempC > 0) Ui.tempColor(m.tempC) else Ui.TEXT2)
@@ -413,6 +473,69 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
         Ui.setButtonEnabled(startBtn, !blocked)
     }
 
+    private var timerClock: TextView? = null
+    /** État pour lequel les boutons du minuteur ont été dessinés. */
+    private var timerShown: KitchenTimer.State? = null
+
+    /** Étape sans le robot avec un minuteur : il compte et sonne, le moteur reste arrêté. */
+    private fun buildTimerPanel(timer: StepTimer) {
+        val t = a.timers.find(recipe.id, index)
+        val state = t?.state ?: KitchenTimer.State.IDLE
+        timerShown = state
+        panelState = null
+        panelInfo = ""
+        val head = Ui.horizontal(c)
+        head.addView(Ui.badge(c, Icon.Kind.TIMER, Ui.ACCENT, Ui.ACCENT_SOFT, 44), LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(12) })
+        head.addView(Ui.title(c, tr("Minuteur"), 23f))
+        panel.addView(head)
+        val box = Ui.vertical(c, Gravity.CENTER)
+        val clock = Ui.text(c, "", 58f, Ui.TEXT, Ui.CHIFFRE).apply { gravity = Gravity.CENTER; maxLines = 1 }
+        timerClock = clock
+        box.addView(clock)
+        val note = when (state) {
+            KitchenTimer.State.RUNNING -> tr("Vous pouvez passer à la suite : il sonnera à la fin.")
+            KitchenTimer.State.PAUSED -> tr("En pause")
+            KitchenTimer.State.RINGING -> tr("Minuteur terminé")
+            KitchenTimer.State.IDLE -> if (index in done) tr("Étape terminée") else tr("Le robot sonne à la fin. Le moteur et la chauffe restent arrêtés.")
+        }
+        box.addView(Ui.text(c, note, 15.5f, if (index in done && state == KitchenTimer.State.IDLE) Ui.OK else Ui.TEXT2)
+            .apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }, Ui.lp(t = 8))
+        if (!a.prefs.sound) box.addView(Ui.text(c, tr("Les sons sont coupés dans les réglages : seul un message s'affichera."), 14.5f, Ui.WARN)
+            .apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f) }, Ui.lp(t = 8))
+        panel.addView(box, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        startBtn = when (state) {
+            KitchenTimer.State.IDLE -> Ui.button(c, tr("Lancer le minuteur"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 64, textSize = 19f) { startTimer(timer) }
+            KitchenTimer.State.RUNNING -> Ui.button(c, tr("Pause"), Ui.Style.SECONDARY, Icon.Kind.PAUSE, height = 60) { t?.pause(); a.timerChanged() }
+            KitchenTimer.State.PAUSED -> Ui.button(c, tr("Reprendre"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 60) { t?.resume(); a.timerChanged() }
+            KitchenTimer.State.RINGING -> Ui.button(c, tr("Arrêter la sonnerie"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 60) { t?.let { a.stopTimer(it) } }
+        }
+        panel.addView(startBtn)
+        if (state == KitchenTimer.State.RUNNING || state == KitchenTimer.State.PAUSED) {
+            panel.addView(Ui.button(c, tr("Annuler le minuteur"), Ui.Style.GHOST, Icon.Kind.CLOSE, height = 50, textSize = 16f) { t?.let { a.stopTimer(it) } }, Ui.lp(t = 10))
+        }
+        addWeighLink()
+        refreshTimerClock(timer)
+    }
+
+    private fun refreshTimerClock(timer: StepTimer) {
+        timerClock?.text = Ui.clock(a.timers.find(recipe.id, index)?.remainingMs ?: (timer.seconds * 1000L))
+    }
+
+    private fun startTimer(timer: StepTimer) {
+        remember(index)
+        a.startTimer(tr("Étape %d · %s", index + 1, recipe.title), timer, recipe.id, index)
+    }
+
+    override fun onTimer() {
+        a.refreshTitle()
+        for (t in a.timers.list) if (t.state == KitchenTimer.State.RINGING && t.recipeId == recipe.id) done += t.step
+        val step = recipe.steps.getOrNull(index) ?: return
+        val timer = step.timer ?: return
+        if (step.machine != null || step.weigh != null) return
+        val state = a.timers.find(recipe.id, index)?.state ?: KitchenTimer.State.IDLE
+        if (state != timerShown) buildPanel() else refreshTimerClock(timer)
+    }
+
     /** « Peser un ingrédient » : n'importe quel ingrédient pesable de la recette, sans quitter l'étape. */
     private fun addWeighLink() {
         if (recipe.steps[index].weigh != null || Quantities.weighable(recipe.allIngredients).isEmpty()) return
@@ -429,7 +552,7 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
         // Ceux que cite l'étape d'abord, puis les autres dans l'ordre de la recette.
         val all = Quantities.weighable(recipe.allIngredients).map { it.second }.sortedBy { if (it.label in cited) 0 else 1 }
         val card = Ui.vertical(c)
-        card.background = Ui.round(Ui.BG, 28f)
+        card.background = Ui.feuille(Ui.BG)
         card.setPadding(Ui.u(26), Ui.u(20), Ui.u(22), Ui.u(20))
         val head = Ui.horizontal(c)
         head.addView(Ui.badge(c, Icon.Kind.SCALE, Ui.COOL, Ui.COOL_SOFT, 42), LinearLayout.LayoutParams(Ui.u(42), Ui.u(42)).apply { rightMargin = Ui.u(12) })
@@ -452,7 +575,7 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
             row.addView(View(c).apply { background = Ui.round(col, 8f, Ui.shade(col, 0.72f), 1.2f) },
                 LinearLayout.LayoutParams(Ui.u(16), Ui.u(16)).apply { rightMargin = Ui.u(12) })
             row.addView(Ui.text(c, t.label, 18f, Ui.TEXT, Ui.MEDIUM), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-            row.addView(Ui.text(c, WeighSession.format(t.amount, t.unit) + " " + t.unit.symbol, 18f, Ui.TEXT2))
+            row.addView(Ui.text(c, WeighSession.format(t.amount, t.unit) + " " + t.unit.symbol, 18f, if (t.tooHeavy) Ui.WARN else Ui.TEXT2))
             row.isClickable = true
             row.tap {
                 a.closeOverlay()
@@ -471,15 +594,24 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
         val series = series(first)
         val job = series ?: m.toJob(tr("Étape %d · %s", first + 1, recipe.title), hotBlendConfirmed = hotBlendOk) ?: return
         val count = series?.phases?.size ?: 1
-        a.prefs.guidedRecipe = recipe.id
-        a.prefs.guidedStep = first
-        a.startJob(job, onHotConfirmed = { hotBlendOk = true }) { v ->
+        remember(first)
+        a.startJob(job, askPreheat = m.preheat == null, onHotConfirmed = { hotBlendOk = true },
+            origin = JobOrigin(recipe.id, first, count, factor)) { v ->
             if (v.ok) {
                 launchedStep = first
                 launchedCount = count
                 seenPhase = 0
             }
         }
+    }
+
+    /** Cuisson reprise après une coupure : l'écran la suit comme s'il l'avait lancée. */
+    fun adopt(o: JobOrigin) {
+        remember(o.step)
+        launchedStep = o.step
+        launchedCount = o.count
+        seenPhase = 0
+        onSnapshot(a.snapshot)
     }
 
     /**
@@ -514,6 +646,8 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
         val s = recipe.steps.getOrNull(i) ?: return false
         val m = s.machine ?: return false
         val prev = recipe.steps.getOrNull(i - 1)?.machine ?: return false
+        // Une nouvelle partie (« Crème ») attend toujours un appui.
+        if (recipe.startsPart(i)) return false
         return m.program != StepProgram.TURBO && prev.program != StepProgram.TURBO && s.weigh == null &&
             (s.text.isBlank() || s.text == m.summary) && m.violations().isEmpty()
     }
@@ -559,7 +693,7 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
             }
         }
         if (mine && ps != null) {
-            ps.setTextColor(if (s.preheating && s.state == JobState.RUNNING) Ui.ACCENT else Ui.TEXT2)
+            ps.setTextColor(if (s.preheating && s.state == JobState.RUNNING) Ui.HEAT else Ui.TEXT2)
             ps.text = when (s.state) {
                 JobState.RUNNING, JobState.STARTING -> when {
                     s.preheating && s.preheatRemainingMs > 0L -> tr("Préchauffage… reste %s", Ui.clock(s.preheatRemainingMs))
@@ -567,7 +701,7 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
                     else -> tr("En cours… reste %s", Ui.clock(s.remainingMs))
                 }
                 JobState.STOPPING -> tr("Arrêt du moteur…")
-                JobState.PAUSED -> tr("En pause")
+                JobState.PAUSED -> if (s.pauseReason == "PREHEAT") tr("Température pas atteinte") else tr("En pause")
                 JobState.FINISHED -> tr("Terminé")
                 JobState.ABORTED -> s.endReason
                 null -> ""
@@ -581,16 +715,15 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
 
     override fun onEvent(e: MachineEvent) {
         if (e.type == EventType.JOB_FINISHED && launchedStep >= 0 && index >= launchedStep && index < launchedStep + launchedCount) {
-            val finished = launchedStep + launchedCount - 1
-            for (k in launchedStep..finished) done += k
-            launchedStep = -1
-            launchedCount = 1
+            val finished = progress.finish()
             if (index != finished) go(finished)
             // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
             val chain = a.prefs.chainSteps && continues(finished + 1)
             view.postDelayed({
                 if (index == finished) {
-                    a.machine.clearFinished()
+                    // Dernière cuisson chaude : la barre reste, avec « Garder au chaud ».
+                    val cooksLater = recipe.steps.drop(finished + 1).any { it.machine != null }
+                    if (cooksLater || !KeepWarm.offered(a.app.cuisine.tracker.last)) a.machine.clearFinished()
                     if (index < recipe.steps.size - 1) {
                         // Étape enchaînée : le réglage a été vu avec la première étape de la série.
                         if (chain) reviewed += finished + 1
@@ -607,13 +740,19 @@ class CookScreen(a: MainActivity, val recipe: Recipe, startStep: Int) : Screen(a
     }
 
     override fun onKnob(delta: Int): Boolean {
-        go(index + delta)
+        // Tournée vite, plusieurs crans d'un coup : on s'arrête à la première ou à la dernière étape.
+        val i = (index + delta).coerceIn(0, maxOf(0, recipe.steps.size - 1))
+        if (i != index) go(i)
         return true
     }
 
     override fun onKnobPress(): Boolean {
-        val m = recipe.steps.getOrNull(index)?.machine
-        if (m == null) next() else if (m.program != StepProgram.TURBO && startBtn.isEnabled && startBtn.visibility == View.VISIBLE) launch()
+        val step = recipe.steps.getOrNull(index)
+        val m = step?.machine
+        val timer = step?.timer
+        // Minuteur : un appui le lance, le suivant passe à la suite (il continue de compter).
+        if (m == null && timer != null && index !in done && a.timers.find(recipe.id, index) == null) startTimer(timer)
+        else if (m == null) next() else if (m.program != StepProgram.TURBO && startBtn.isEnabled && startBtn.visibility == View.VISIBLE) launch()
         return true
     }
 }

@@ -52,10 +52,11 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
         val bar = Ui.horizontal(c)
         val field = Ui.horizontal(c)
         field.setPadding(Ui.u(20), 0, Ui.u(16), 0)
-        field.background = Ui.round(Ui.SURFACE, 27f)
+        field.background = Ui.carte()
         Ui.lift(field, 2f)
         field.addView(Icon(c, Icon.Kind.SEARCH, Ui.TEXT2).apply { strokeWidth = 2.1f }, LinearLayout.LayoutParams(Ui.u(23), Ui.u(23)).apply { rightMargin = Ui.u(12) })
         input = EditText(c).apply {
+            typeface = Ui.REGULAR
             setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(18.5f))
             setTextColor(Ui.TEXT)
             setHintTextColor(Ui.TEXT3)
@@ -204,8 +205,10 @@ class FridgeScreen(a: MainActivity) : Screen(a) {
         unsub = null
     }
 
+    private val defileur by lazy { app.toque.ui.Defileur(gridScroll) }
+
     override fun onKnob(delta: Int): Boolean {
-        gridScroll.smoothScrollBy(0, delta * Ui.u(120))
+        defileur.avancer(delta * Ui.u(120))
         return true
     }
 
@@ -292,8 +295,10 @@ class FridgeResultsScreen(a: MainActivity) : Screen(a) {
         unsub = null
     }
 
+    private val defileur by lazy { app.toque.ui.Defileur(grid) }
+
     override fun onKnob(delta: Int): Boolean {
-        grid.smoothScrollBy(delta * Ui.u(240), 150)
+        defileur.avancer(delta * Ui.u(120))
         return true
     }
 

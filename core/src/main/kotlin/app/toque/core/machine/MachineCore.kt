@@ -26,6 +26,9 @@ interface MachineCore {
 
     fun snapshot(): Snapshot
 
+    /** Dernier poids reçu, sans construire tout l'état : la boucle le compare à chaque réception. */
+    val weightG: Int
+
     fun startJob(spec: JobSpec): Verdict
     fun pause(): Verdict
     fun resume(hotBlendConfirmed: Boolean = false): Verdict

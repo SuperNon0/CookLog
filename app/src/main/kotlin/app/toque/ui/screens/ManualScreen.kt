@@ -33,8 +33,35 @@ import app.toque.ui.isSmart
  * chauffe, en sens inverse ou avec le fouet) plutôt que refusés au démarrage.
  */
 class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? = null) : Screen(a) {
-    override val title = JobKind.MANUAL.label
+    override val title = tr("Cuisson")
     override val section = Section.MANUAL
+
+    override val actions: View get() {
+        val row = Ui.horizontal(c)
+        fun b(text: String, icon: Icon.Kind, go: () -> Unit) = row.addView(Ui.button(c, text, Ui.Style.SECONDARY, icon, height = 44, textSize = 16f) { go() },
+            Ui.lp(Ui.WRAP, Ui.WRAP, l = if (row.childCount > 0) 10 else 0))
+        b(tr("Mes réglages"), Icon.Kind.STAR) { app.toque.ui.Feuilles.reglages(a, setting()) { load(it) } }
+        b(tr("Carnet"), Icon.Kind.BOOK) { a.push(JournalScreen(a)) }
+        // Pendant l'enregistrement, la pastille du haut y ramène déjà.
+        if (a.app.cuisine.recorder == null) b(tr("Noter ma recette"), Icon.Kind.PENCIL) { a.push(RecorderScreen(a)) }
+        return row
+    }
+
+    /** Le réglage affiché, en unités de recette. */
+    private fun setting() = app.toque.core.recipes.StepMachine(app.toque.core.recipes.StepProgram.MANUAL, if (live) configuredSeconds else seconds, speed,
+        if (tempLevel > 0) TemperatureTable.current.celsius(tempLevel) else 0, reverse, accessory)
+
+    /** Pose un réglage gardé. Rien ne démarre, et une cuisson en cours n'est pas touchée. */
+    private fun load(m: app.toque.core.recipes.StepMachine) {
+        if (a.snapshot.busy) { a.toast(tr("Arrêtez d'abord le programme en cours"), Ui.WARN, refus = true); return }
+        seconds = m.seconds.coerceAtLeast(5)
+        tempLevel = m.temperatureLevel
+        speed = m.speed.coerceIn(1, 10)
+        reverse = m.reverse
+        accessory = m.accessory
+        configuredSeconds = seconds
+        refresh()
+    }
 
     private var seconds = preset?.seconds?.takeIf { it > 0 } ?: 60
     private var tempLevel = preset?.temperatureLevel ?: 0
@@ -111,7 +138,7 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(16) })
 
         val right = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
-        right.background = Ui.round(Ui.SURFACE, 24f)
+        right.background = Ui.carte()
         Ui.lift(right)
         right.setPadding(Ui.u(18), Ui.u(14), Ui.u(18), Ui.u(16))
         right.addView(Ui.label(c, tr("Dans le bol"), Ui.TEXT2, 12.5f), Ui.lp(Ui.MATCH, Ui.WRAP))
@@ -195,9 +222,10 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
         return (s + dir * step).coerceIn(5, max)
     }
 
+    /** [dir] : nombre de pas, dans un sens ou dans l'autre. */
     private fun change(card: Int, dir: Int) {
         when (card) {
-            0 -> { seconds = nextSeconds(seconds, dir); afterChange(0) }
+            0 -> { repeat(kotlin.math.abs(dir)) { seconds = nextSeconds(seconds, Integer.signum(dir)) }; afterChange(0) }
             1 -> {
                 val i = tempSteps.indexOf(tempLevel).coerceAtLeast(0)
                 setTempLevel(tempSteps[(i + dir).coerceIn(0, tempSteps.size - 1)])
@@ -205,7 +233,8 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
             2 -> {
                 val (max, why) = speedMax()
                 val next = (speed + dir).coerceIn(1, 10)
-                if (next > max) a.toast(tr(why, max)) else setSpeed(next)
+                // Plusieurs crans d'un coup : on va jusqu'à la limite avant de le dire.
+                if (next > max && speed >= max) a.toast(tr(why, max)) else setSpeed(next)
             }
         }
     }
@@ -262,7 +291,7 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
     }
 
     private fun refresh() {
-        val maxS = if (speed > 6) tr("max 15 min") else tr("max 99 min")
+        val maxS = if (speed > 6) tr("max 10 min") else tr("max 99 min")
         timeCard.set(Ui.clock(seconds * 1000L), "", maxS)
         if (tempLevel == 0) tempCard.set("—", "", tr("Sans chauffe"), Ui.TEXT2)
         else {
@@ -343,6 +372,7 @@ class ManualScreen(a: MainActivity, preset: app.toque.core.recipes.StepMachine? 
 
     override fun onKnob(delta: Int): Boolean {
         change(selected, delta)
+        listOf(timeCard, tempCard, speedCard)[selected].cran(delta)
         return true
     }
 

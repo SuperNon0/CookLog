@@ -34,10 +34,8 @@ becomes a guided weighing. The app also speaks German. Full details:
 
 | | |
 |---|---|
-| ![Editor on the robot](docs/images/editeur-reglages.png) | ![Imported recipe](docs/images/recette-importee.png) |
-| **Recipe editor**: scan the QR code with your phone | **Recipe imported from a link**, with its weighings |
-| <img src="docs/images/editeur-liste.png" width="200"> <img src="docs/images/editeur-pesee.png" width="200"> | ![Guided weighing](docs/images/pesee-importee.png) |
-| **On the phone**: your recipes and their steps | **Guided weighing** on the robot |
+| ![Imported recipe](docs/images/recette-importee.png) | ![Guided weighing](docs/images/pesee-importee.png) |
+| **Recipe imported from a link**, with its weighings | **Guided weighing** on the robot |
 
 | | |
 |---|---|
@@ -123,8 +121,8 @@ another assistant and ask it to guide you step by step.
 ## Home Assistant
 
 Camybrith can send the robot's state to Home Assistant over MQTT (status, program, temperature,
-weight, time remaining, lid, alert, guided recipe with its photo and step), with automatic sensor discovery. Read only: nothing can start
-the robot remotely. See [docs/HOME-ASSISTANT.en.md](docs/HOME-ASSISTANT.en.md).
+weight, time remaining, lid, alert, guided recipe with its photo and step), with automatic sensor discovery. Read only: Home Assistant
+cannot start the robot. See [docs/HOME-ASSISTANT.en.md](docs/HOME-ASSISTANT.en.md).
 
 ## Cooking safety
 
@@ -149,7 +147,7 @@ personnalisation/    your sounds, your logo, and the tools to make them
 core/                pure Kotlin logic, tested without Android (protocol, safety, recipes)
 commun/              code shared by the interface and the pilot
 pilote/              "motor pilot" app (app.toque.pilote)
-editeur/             web recipe editor (Ktor + Compose HTML), started by the app
+editeur/             step rules used by the app; former web editor, no longer started
 app/                 interface app (app.toque)
 ```
 

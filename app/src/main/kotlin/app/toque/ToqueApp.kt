@@ -11,10 +11,9 @@ import app.toque.core.i18n.I18n
 import app.toque.core.machine.TemperatureTable
 import app.toque.machine.MachineClient
 import app.toque.recipes.Fridge
+import app.toque.recipes.RecipeLogLink
 import app.toque.recipes.RecipeRepo
-import app.toque.recipes.WebEditor
 import app.toque.ui.MainActivity
-import java.util.Locale
 
 class ToqueApp : Application() {
     lateinit var prefs: Prefs
@@ -25,9 +24,17 @@ class ToqueApp : Application() {
     val recipes: RecipeRepo by lazy { RecipeRepo(this) }
     val fridge: Fridge by lazy { Fridge(this) }
     val homeAssistant: HomeAssistant by lazy { HomeAssistant(this) }
+    val recipeLog: RecipeLogLink by lazy { RecipeLogLink(this) }
+
+    /** Minuteurs, programme en cours, carnet… : ce qui survit à un changement d'écran et à une coupure. */
+    val cuisine: Cuisine by lazy { Cuisine(this) }
 
     /** Recette guidée affichée et son étape (pour MQTT) ; null hors de l'écran de recette. */
     @Volatile var cooking: Pair<app.toque.core.recipes.Recipe, Int>? = null
+    /** Multiplicateur de la recette affichée. */
+    @Volatile var cookingFactor = 1.0
+    /** Dernier programme du Smart lancé : son nom et sa clé (« mijoter »). */
+    @Volatile var launchedProgram: Pair<String, String>? = null
     /** Dernière anomalie du compilateur repérée (vide si aucune) : affichée par l'interface. */
     @Volatile var compilerProblem = ""
     val compilerWatch: CompilerWatch by lazy { CompilerWatch(log) { what -> compilerProblem = what; compilerListener?.invoke(what) } }
@@ -39,7 +46,8 @@ class ToqueApp : Application() {
         log = Logbook(this)
         TemperatureTable.current = prefs.activeRobot.temperatures
         LanguageFiles.install(this, log)
-        I18n.select(I18n.resolve(prefs.language, Locale.getDefault().language).code)
+        // Français seul, à la demande de Noë. Les autres langues restent dans assets/lang.
+        I18n.select("fr")
         if (!isMainProcess()) return
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -49,12 +57,7 @@ class ToqueApp : Application() {
                 val recent = now - prefs.lastCrashMs < 10_000
                 prefs.lastCrashMs = now
                 if (recent) throw error // évite une boucle de relances
-                // Relance discrète de l'interface ; le processus machine, lui, continue.
-                val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                val pi = PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_ONE_SHOT)
-                (getSystemService(Context.ALARM_SERVICE) as AlarmManager).set(AlarmManager.RTC, System.currentTimeMillis() + 800, pi)
-                Process.killProcess(Process.myPid())
-                System.exit(10)
+                relaunch()
             } catch (_: Throwable) {
                 previous?.uncaughtException(thread, error)
             }
@@ -62,8 +65,8 @@ class ToqueApp : Application() {
         log.write("interface", "démarrage")
         CompileGuard.check(this, log)
         TimeSync.start(this, prefs, log)
-        if (prefs.editorEnabled) WebEditor.apply(this)
         homeAssistant.restart()
+        recipeLog.restart()
         // Version prudente (tout interprété) : rien à surveiller.
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_VM_SAFE_MODE == 0 && !CompileGuard.compiling) compilerWatch.start()
     }
@@ -85,6 +88,15 @@ class ToqueApp : Application() {
         }
         activity.setContentView(text)
         return true
+    }
+
+    /** Ferme puis rouvre l'interface ; le processus machine, lui, continue. */
+    fun relaunch() {
+        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_ONE_SHOT)
+        (getSystemService(Context.ALARM_SERVICE) as AlarmManager).set(AlarmManager.RTC, System.currentTimeMillis() + 800, pi)
+        Process.killProcess(Process.myPid())
+        System.exit(10)
     }
 
     private fun isMainProcess(): Boolean {

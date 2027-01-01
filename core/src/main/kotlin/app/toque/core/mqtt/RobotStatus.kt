@@ -86,7 +86,7 @@ object RobotStatus {
         val id = "camybrith_" + base.replace(Regex("[^A-Za-z0-9_]"), "_")
         val device = mapOf(
             "identifiers" to listOf(id),
-            "name" to "Camybrith Cooking",
+            "name" to "CookLog",
             "manufacturer" to "Camybrith",
             "model" to model,
             "sw_version" to version,

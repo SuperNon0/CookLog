@@ -2,9 +2,11 @@ package app.toque.editeur
 
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.Limits
+import app.toque.core.machine.Programs
 import app.toque.core.machine.TemperatureTable
 import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.StepProgram
+import app.toque.core.recipes.StepTimer
 import app.toque.core.smart.SmartProgram
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -21,7 +23,7 @@ class RulesTest {
 
     private fun core(m: Machine) = StepMachine(
         StepProgram.of(m.program.key)!!, m.seconds, m.speed, m.tempC, m.reverse,
-        if (m.whisk) Accessory.WHISK else Accessory.BLADE, m.pulses,
+        if (m.whisk) Accessory.WHISK else Accessory.BLADE, m.pulses, m.preheat,
     )
 
     @Test fun sameProgramsAndLimitsAsTheApp() {
@@ -39,6 +41,9 @@ class RulesTest {
             assertTrue(p.name, s.minS >= smart.minS && s.maxS <= smart.maxS)
             if (smart.heated) assertEquals(p.name, listOf(smart.minC, smart.maxC, smart.defaultC), listOf(s.minC, s.maxC, s.defaultC))
         }
+        assertEquals((Programs.STEAM_PREHEAT_MS / 60_000).toInt(), Rules.PREHEAT_MINUTES)
+        assertEquals(StepTimer.MAX_S, Rules.MAX_TIMER)
+        assertEquals(app.toque.core.recipes.Weighing.MAX_GRAMS, Rules.MAX_GRAMS)
         assertTrue(Rules.TEMPERATURES.all { TemperatureTable.SMART.levelFor(it) > 0 })
     }
 
@@ -63,6 +68,13 @@ class RulesTest {
         }
     }
 
+    @Test fun preheatOnlyForSteam() {
+        for (p in listOf(null, true, false)) {
+            assertEquals(p, Rules.normalize(Rules.defaults(Program.STEAM).copy(preheat = p)).preheat)
+            assertEquals(null, Rules.normalize(Rules.defaults(Program.RICE).copy(preheat = p)).preheat)
+        }
+    }
+
     @Test fun normalizeCapsTheSpeed() {
         assertEquals(3, Rules.normalize(Machine(Program.MANUAL, 60, 9, 100)).speed)
         assertEquals(3, Rules.normalize(Machine(Program.MANUAL, 60, 9, reverse = true)).speed)
@@ -71,6 +83,6 @@ class RulesTest {
         assertEquals(1, Rules.normalize(Machine(Program.MANUAL, 60, 0)).speed)
         assertEquals(100, Rules.normalize(Machine(Program.MANUAL, 60, 1, 98)).tempC)
         assertEquals(120, Rules.normalize(Machine(Program.STEAM, 60, 3, 0)).tempC)
-        assertEquals(900, Rules.maxSeconds(Machine(Program.MANUAL, 60, 7)))
+        assertEquals(600, Rules.maxSeconds(Machine(Program.MANUAL, 60, 7)))
     }
 }

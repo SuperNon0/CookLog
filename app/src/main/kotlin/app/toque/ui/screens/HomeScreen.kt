@@ -10,6 +10,7 @@ import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
 import app.toque.core.recipes.SearchIndex
+import app.toque.ui.Anim
 import app.toque.ui.Icon
 import app.toque.ui.ImageLoader
 import app.toque.ui.MainActivity
@@ -73,13 +74,13 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         // Recherche
         val search = Ui.horizontal(c)
         search.setPadding(Ui.u(22), 0, Ui.u(9), 0)
-        search.background = Ui.pressable(Ui.round(Ui.SURFACE, 31f), 31f)
+        search.background = Ui.pressable(Ui.carte(), Ui.R_CARTE)
         Ui.lift(search, 2f)
         search.addView(Icon(c, Icon.Kind.SEARCH, Ui.TEXT2).apply { strokeWidth = 2.1f }, LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)).apply { rightMargin = Ui.u(13) })
         search.addView(Ui.text(c, tr("Rechercher une recette ou un ingrédient"), 18f, Ui.TEXT3), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         count = Ui.text(c, "", 14.5f, Ui.TEXT2).apply { gravity = Gravity.CENTER_VERTICAL }
         count.setPadding(Ui.u(17), 0, Ui.u(17), 0)
-        count.background = Ui.round(Ui.SURFACE2, 22f)
+        count.background = Ui.round(Ui.SURFACE2, Ui.R_BOUTON)
         search.addView(count, LinearLayout.LayoutParams(Ui.WRAP, Ui.u(44)))
         search.isClickable = true
         search.tap { openRecipes(focus = true) }
@@ -123,7 +124,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         favRow = Ui.horizontal(c, Gravity.TOP)
         col.addView(favRow, Ui.lp(t = 10))
         empty = Ui.horizontal(c)
-        empty.background = Ui.round(Ui.SURFACE, 20f)
+        empty.background = Ui.carte()
         empty.setPadding(Ui.u(20), Ui.u(16), Ui.u(16), Ui.u(16))
         empty.addView(Ui.badge(c, Icon.Kind.SYNC), LinearLayout.LayoutParams(Ui.u(46), Ui.u(46)).apply { rightMargin = Ui.u(14) })
         empty.addView(Ui.text(c, tr("Les recettes Lidl apparaîtront après la première synchronisation (Réglages › Recettes Lidl)."), 16f, Ui.TEXT2)
@@ -142,7 +143,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private fun quick(icon: Icon.Kind, title: String, sub: String, color: Int, soft: Int, count: Int = 0, onClick: () -> Unit): LinearLayout {
         val t = Ui.vertical(c)
         t.setPadding(Ui.u(17), Ui.u(16), Ui.u(14), Ui.u(14))
-        t.background = Ui.pressable(Ui.round(Ui.SURFACE, 22f), 22f)
+        t.background = Ui.pressable(Ui.carte(), Ui.R_CARTE)
         Ui.lift(t)
         val head = Ui.horizontal(c, Gravity.TOP)
         head.addView(Ui.badge(c, icon, color, soft, 48))
@@ -161,7 +162,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
 
     private fun resumeCard(id: String, title: String, image: String, step: Int, steps: Int, stepText: String): LinearLayout {
         val card = Ui.horizontal(c, Gravity.TOP)
-        card.background = Ui.pressable(Ui.round(Ui.SURFACE, 22f), 22f)
+        card.background = Ui.pressable(Ui.carte(), Ui.R_CARTE)
         card.clipToOutline = true
         Ui.lift(card)
         val photo = FrameLayout(c)
@@ -201,7 +202,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             return
         }
         a.open(Section.RECIPES)
-        a.push(CookScreen(a, r, a.prefs.guidedStep))
+        a.push(CookScreen(a, r, a.prefs.guidedStep, a.prefs.guidedFactor))
     }
 
     private fun refreshClock() {
@@ -218,10 +219,11 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private fun refresh() {
         val repo = a.app.recipes
         val n = repo.count
-        count.text = when {
-            !repo.loaded -> tr("Chargement…")
-            n == 1 -> tr("1 recette")
-            else -> tr("%s recettes", String.format(I18n.locale, "%,d", n))
+        if (!repo.loaded) count.text = tr("Chargement…")
+        else if (n != shownCount) {
+            // Le nombre monte jusqu'au total quand le catalogue arrive ou change, pas à chaque retour ici.
+            Anim.compter(count, n, shownCount) { if (it == 1) tr("1 recette") else tr("%s recettes", String.format(I18n.locale, "%,d", it)) }
+            shownCount = n
         }
         count.visibility = if (repo.loaded && n == 0) View.GONE else View.VISIBLE
 
@@ -234,10 +236,10 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val fridgeTile = if (!fridge.available) null else quick(Icon.Kind.FRIDGE, tr("Mon frigo"), tr("Que cuisiner avec ce que j'ai"),
             Ui.ACCENT, Ui.ACCENT_SOFT, fridge.items.size) { a.push(FridgeScreen(a)) }
         if (entry != null) {
-            val r = repo.get(entry.id)
+            val r = repo.get(entry.id)?.let { app.toque.core.recipes.Scaling.scale(it, a.prefs.guidedFactor) }
             val steps = r?.steps?.size ?: 0
             val step = a.prefs.guidedStep.coerceIn(0, maxOf(0, steps - 1))
-            val stepText = r?.steps?.getOrNull(step)?.let { s -> (s.text.ifBlank { s.machine?.summary ?: "" }).substringBefore('.').take(60) } ?: ""
+            val stepText = r?.steps?.getOrNull(step)?.let { s -> (s.text.ifBlank { s.machine?.summary ?: s.timer?.let { t -> tr("Minuteur : %s", t.summary) } ?: "" }).substringBefore('.').take(60) } ?: ""
             shortcuts.addView(resumeCard(entry.id, entry.title, entry.image, step, maxOf(steps, 1), stepText),
                 LinearLayout.LayoutParams(0, Ui.MATCH, 1.7f).apply { rightMargin = gap })
             if (fridgeTile != null) shortcuts.addView(fridgeTile, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = gap })
@@ -287,10 +289,18 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val none = repo.loaded && n == 0
         empty.visibility = if (none) View.VISIBLE else View.GONE
         favRow.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        if (arrivee) { arrivee = false; Anim.cascade(shortcuts); Anim.cascade(favRow, 90) }
         (favTitle.parent as View).visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    /** Nombre de recettes déjà affiché. */
+    private var shownCount = 0
+
+    /** Vrai une fois à chaque arrivée sur l'accueil : rien ne rejoue quand la page se met à jour toute seule. */
+    private var arrivee = false
+
     override fun onShow() {
+        arrivee = true
         refreshClock()
         refresh()
         unsub = a.app.recipes.onChange { refresh(); a.app.fridge.update() }
@@ -307,4 +317,6 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     }
 
     override fun onSnapshot(s: Snapshot) = status.update(s)
+
+    override fun onTimer() = status.kitchen()
 }

@@ -31,8 +31,8 @@ data class EditorRecipe(
 data class EditorSection(val name: String = "", val steps: List<EditorStep> = emptyList())
 
 /**
- * Une étape : un texte et, au plus, un réglage du Monsieur Cuisine ([machine]) ou une pesée
- * ([weigh]). Une étape lue d'un ancien fichier avec des réglages Thermomix (`<nobr>…</nobr>`)
+ * Une étape : un texte et, au plus, un réglage du Monsieur Cuisine ([machine]), une pesée
+ * ([weigh]) ou un minuteur sans le robot ([timer]). Une étape lue d'un ancien fichier avec des réglages Thermomix (`<nobr>…</nobr>`)
  * reste en texte libre ([raw]) : l'importeur la convertit comme avant.
  */
 @Serializable
@@ -40,6 +40,7 @@ data class EditorStep(
     val text: String = "",
     val machine: Machine? = null,
     val weigh: Weighing? = null,
+    val timer: Timer? = null,
     val raw: Boolean = false,
 ) {
     val kind: StepKind
@@ -47,13 +48,14 @@ data class EditorStep(
             raw -> StepKind.RAW
             machine != null -> StepKind.MACHINE
             weigh != null -> StepKind.WEIGH
+            timer != null -> StepKind.TIMER
             else -> StepKind.TEXT
         }
 
     companion object {
         val TAG = Regex("<nobr>([\\s\\S]*?)</nobr>")
 
-        /** Étape lue d'un texte data.json sans champ « machine » ni « weigh ». */
+        /** Étape lue d'un texte data.json sans champ « machine », « weigh » ni « timer ». */
         fun fromText(text: String): EditorStep {
             val t = text.trim()
             return if (TAG.containsMatchIn(t)) EditorStep(t, raw = true) else EditorStep(t)
@@ -62,13 +64,14 @@ data class EditorStep(
 }
 
 @Serializable
-enum class StepKind { TEXT, MACHINE, WEIGH, RAW }
+enum class StepKind { TEXT, MACHINE, WEIGH, TIMER, RAW }
 
 /** Programmes d'une étape, clés du format de l'appli (StepProgram dans core). */
 @Serializable
 enum class Program(val key: String) {
     MANUAL("manuel"), KNEAD("petrir"), STEAM("vapeur"), TOAST("rissoler"), TURBO("turbo"),
-    PUREE("mixer"), SMOOTHIE("smoothie"), SOUS_VIDE("sous-vide"), SLOW_COOK("mijoter"), FERMENT("fermenter");
+    PUREE("mixer"), SMOOTHIE("smoothie"), SOUS_VIDE("sous-vide"), SLOW_COOK("mijoter"), FERMENT("fermenter"),
+    KETTLE("bouilloire"), RICE("riz"), EGGS("oeufs");
 
     companion object {
         fun of(key: String?): Program? = values().firstOrNull { it.key == key?.trim()?.lowercase() }
@@ -90,11 +93,17 @@ data class Machine(
     val whisk: Boolean = false,
     /** Turbo : nombre d'impulsions. */
     val pulses: Int = 0,
+    /** Vapeur : préchauffer 10 min avant ; null = l'appli le demande au lancement. */
+    val preheat: Boolean? = null,
 )
 
 /** Pesée sur la balance du robot. */
 @Serializable
 data class Weighing(val label: String = "", val grams: Int = 0)
+
+/** Minuteur qui sonne à la fin, moteur arrêté. */
+@Serializable
+data class Timer(val seconds: Int = 0)
 
 @Serializable
 data class RecipeSummary(
@@ -121,6 +130,8 @@ data class PreviewStep(
     val manual: Boolean = false,
     /** « 300 g · riz » pour une pesée. */
     val weigh: String = "",
+    /** « Minuteur : 15 min ». */
+    val timer: String = "",
     /** Règles de sécurité enfreintes, traduites. */
     val problems: List<String> = emptyList(),
 )

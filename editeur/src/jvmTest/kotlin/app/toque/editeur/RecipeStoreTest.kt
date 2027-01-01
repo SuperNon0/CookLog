@@ -82,6 +82,32 @@ class RecipeStoreTest {
         assertEquals(listOf("creme-brulee-2"), store.list().map { it.id })
     }
 
+    @Test fun writesTimerPreheatAndNewPrograms() {
+        val dir = tmp.newFolder("ed")
+        val store = RecipeStore(dir).apply { load() }
+        val steps = listOf(
+            EditorStep("Reposer.", timer = Timer(5400)),
+            EditorStep("Vapeur.", machine = Rules.defaults(Program.STEAM).copy(preheat = true)),
+            EditorStep("Vapeur.", machine = Rules.defaults(Program.STEAM)),
+            EditorStep("Eau.", machine = Rules.defaults(Program.KETTLE)),
+            EditorStep("Riz.", machine = Rules.defaults(Program.RICE)),
+            EditorStep("Œufs.", machine = Rules.defaults(Program.EGGS)),
+        )
+        store.save(EditorRecipe(title = "Neuf", sections = listOf(EditorSection(steps = steps))))
+        val again = RecipeStore(dir).apply { load() }
+        assertEquals(steps, again.get("neuf")!!.sections.single().steps)
+        assertEquals(StepKind.TIMER, steps[0].kind)
+        // Champ absent quand l'appli doit poser la question.
+        val written = Json.parse(File(dir, "data.json").readText()).list().single().obj()["schema"].obj()["recipeInstructions"].list()
+        assertEquals(true, written[1].obj()["machine"].obj()["preheat"])
+        assertFalse("preheat" in written[2].obj()["machine"].obj())
+        // Et l'importeur de l'appli les relit tels quels.
+        val r = Conversion.recipe(again.entry("neuf")!!)!!
+        assertEquals(5400, r.steps[0].timer!!.seconds)
+        assertEquals(listOf(null, true, null, null, null, null), r.steps.map { it.machine?.preheat })
+        assertEquals(listOf("vapeur", "vapeur", "bouilloire", "riz", "oeufs"), r.steps.mapNotNull { it.machine?.program?.key })
+    }
+
     @Test fun writesMonsieurCuisineSettingsAndWeighing() {
         val dir = tmp.newFolder("ed")
         val store = RecipeStore(dir).apply { load() }

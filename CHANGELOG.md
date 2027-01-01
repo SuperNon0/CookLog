@@ -2,6 +2,148 @@
 
 🇫🇷 Français, puis 🇬🇧 English.
 
+## 1.9.0
+
+### Les retours du premier jour
+
+* **Demande depuis RecipeLog** : « Contrôle à distance ? » s'affiche sur le robot, avec Accepter et Refuser.
+  Accepté, le contrôle dure 1 h sans usage, avec un bandeau et un bouton Couper. Chaque départ à distance
+  passe par un compte à rebours de 10 s qui s'entend, et il est refusé si le couvercle est ouvert, si le bol
+  manque ou si le son est coupé. Contenu chaud et Turbo : seulement devant le robot.
+* **Gestion depuis RecipeLog** : relancer l'appli, redémarrer le robot, mettre à jour. Refusé pendant une
+  cuisson, une pause ou une pesée.
+* **Recettes Lidl** : trois essais avant d'abandonner, et l'écran donne la cause exacte de l'échec (par
+  exemple un filtre du réseau qui bloque le site).
+* **Barre du bas** : dans Réglages, Outils, des boutons pour la cacher, la remettre et ouvrir son appli.
+* **Ingrédients en blocs**, comme dans RecipeLog : nom avec propositions, quantité, unité, intertitres.
+* **Barre de cuisson** claire quand le thème est clair.
+* **Molette** : la valeur ne part plus d'un coup dans l'autre sens. Les crans à contresens, envoyés par la
+  molette elle-même, sont écartés aussi à vitesse moyenne ou après une courte pause.
+* **Balance** : la page dit que la molette règle le poids à atteindre, pas le poids mesuré.
+* **Mises à jour** : l'écran dit clairement quand aucune version n'est publiée.
+* **Retirés** : l'éditeur de recettes et les bêtas.
+
+### 🇬🇧 English
+
+* **Requests from RecipeLog** now show on the robot. Once accepted, remote control lasts 1 h without use, with
+  a banner to turn it off. Every remote start has a 10 s audible countdown and safety checks.
+* **Management from RecipeLog**: restart the app, restart the robot, update. Refused while cooking or weighing.
+* **Lidl recipes**: three attempts, and the exact cause of a failure on screen.
+* **Bottom bar**: buttons in Settings, Tools to hide it, restore it and open its app.
+* **Ingredients as blocks**, as in RecipeLog. **Cooking bar** follows the light theme.
+* **Knob**: the value no longer jumps the other way. **Scale**: clearer page.
+* **Removed**: the recipe editor and the betas.
+
+## 1.8.0
+
+### Après le premier essai sur le robot
+
+* **Molette** : tous les crans comptent, même tournée très vite. Une nouvelle page (Réglages, Molette)
+  la montre à l'écran et compte les crans.
+* **Balance** : le poids s'affiche dès que la base du robot l'envoie, sans attendre le tour suivant.
+* **Attention, bol chaud** : un message à la fin d'une cuisson chaude ou quand on ouvre le couvercle, et
+  un rappel en haut de l'écran tant que le bol est au-dessus de 50 °C.
+* **Choix des sons** : quatre séries (CookLog, Bois, Cristal, Rétro), ou un son à la fois.
+* **Barre du bas** (Retour, Accueil) : un bouton dans Réglages, Affichage la montre ou la cache.
+* **Recettes Lidl** : elles arrivent au fur et à mesure, et un échec dit pourquoi. Une synchro coupée au
+  mauvais moment ne mélange plus les langues.
+* **Diagnostic** du moteur et de la balance expliqué, avec le temps mis par la dernière pesée.
+* **Réglages plus courts** : l'appli est en français, l'heure se règle toute seule, « Mon frigo » est
+  caché pour l'instant.
+
+### 🇬🇧 English
+
+* **Knob**: every click counts, even when turned very fast. A new page (Settings, Knob) shows it live.
+* **Scale**: the weight is shown as soon as the robot's base sends it.
+* **Careful, hot bowl**: a message when a hot program ends or the lid opens, and a reminder while hot.
+* **Choice of sounds**: four sets, or one sound at a time. **Bottom bar** can be shown or hidden.
+* **Lidl recipes** arrive as the sync goes, and a failure now says why.
+* **Motor and scale diagnostics** explained. The app is in French only for now, "My fridge" is hidden.
+
+## 1.7.0
+
+### CookLog
+
+* L'appli s'appelle maintenant **CookLog**. C'est une copie de
+  [Camybrith Cooking](https://github.com/Tidusneo/camybrith-cooking) (licence MIT). Les mises à jour
+  viennent du dépôt SuperNon0/CookLog.
+* **Étapes de recette** : chauffer l'eau, cuire du riz et cuire des œufs, aussi dans l'éditeur web.
+  Une étape vapeur peut préciser ses 10 min de préchauffage.
+* **Minuteur** pour les étapes sans le robot : il sonne à la fin, moteur et chauffe arrêtés.
+* **Quantités ×0,5, ×1, ×2 ou d'après une masse totale**, sur la fiche de la recette. Les durées ne
+  changent pas. Une pesée de plus de 5000 g est signalée.
+* **Limites plus strictes**, celles de la notice : 10 min au-delà de la vitesse 6, 2 min pour Mixer et
+  Smoothie, Mijoter de 60 à 95 °C, Fermenter de 37 à 50 °C, riz 40 min.
+* **Onglet RecipeLog** : les recettes du dossier CookLog de ton site RecipeLog, avec leurs parties,
+  gardées sur le robot pour marcher sans Internet. Liaison par QR code dans les Réglages.
+* **Créer et modifier** ces recettes sur le robot, les **ouvrir sur le robot** depuis RecipeLog et y
+  voir l'état de la cuisson. Rien ne démarre à distance.
+* **Nouveau style**, celui des sites de Noë : bleu nuit ou crème, cinq couleurs au choix, nouveau logo
+  (la cocotte à moustache), qui se dessine pendant les chargements. Les explications s'ouvrent avec
+  un bouton « ? ».
+* **Programmes dessinés, un à la fois** : la molette passe de l'un à l'autre, « Tout voir » les montre
+  tous. Les dessins suivent la couleur choisie.
+* **Écrans plus légers** : une seule entrée Recettes (Lidl, RecipeLog ou Thermomix en haut de la page),
+  température du bol affichée seulement s'il est chaud, étapes sans robot en grand.
+* **Contenu chaud** : la lame monte vraiment d'une vitesse à la fois à partir de 60 °C. Sur le Smart, le
+  réglage existait mais n'avait aucun effet.
+* **Reprise après coupure** : si le courant ou l'appli s'arrête pendant une cuisson, le robot propose de
+  la finir, avec le temps qui restait. Il ne repart jamais tout seul.
+* **Quatre minuteurs à la fois**, visibles sur tous les écrans, avec un nom. Ils survivent à un arrêt.
+* **Mes réglages** : garde les réglages de cuisson que tu refais souvent.
+* **Carnet de cuisson** : les 50 dernières cuissons, avec leur courbe de température.
+* **Noter ma recette en cuisinant** : pesées, gestes et cuissons deviennent les étapes d'un brouillon.
+* **Tout peser avant de commencer**, et **Prêt à telle heure** : le robot sonne quand il faut commencer.
+* **Garder au chaud** à 65 °C, proposé à la fin d'une cuisson chaude.
+* **Œufs coque, mollets ou durs** : 8, 10 ou 14 min, des durées de départ à ajuster.
+* **Bol trop plein** : la fiche prévient au-delà de 3 l, ou de 2,5 l de liquide à vitesse 10 et en Turbo.
+* **Écran de veille** : grande horloge le jour, écran noir de 23 h à 7 h.
+* **Alertes sur le téléphone** : le robot les envoie à ton site RecipeLog. Rien n'arrive tant que le
+  site ne sait pas les recevoir.
+* **RecipeLog** : changer l'adresse du site n'efface plus les brouillons.
+* **Sous-vide** : si l'eau n'est pas à température après une heure, le minuteur ne part plus. Le robot
+  s'arrête, prévient et demande s'il faut reprendre.
+
+### 🇬🇧 English
+
+* The app is now called **CookLog**, a copy of Camybrith Cooking (MIT licence). Updates come from the
+  SuperNon0/CookLog repository.
+* **Recipe steps**: heat water, cook rice, cook eggs, also in the web editor. A steam step can set its
+  10 min preheating.
+* **Timer** for steps without the robot: it rings at the end, motor and heating off.
+* **Quantities ×0.5, ×1, ×2 or from a total weight** on the recipe page. Times do not change. A weighing
+  above 5000 g is flagged.
+* **Stricter limits**, from the manual: 10 min above speed 6, 2 min for Blend and Smoothie, Slow cook 60
+  to 95 °C, Ferment 37 to 50 °C, rice 40 min.
+* **RecipeLog tab**: the recipes in the CookLog folder of your RecipeLog site, with their parts, kept
+  on the robot to work offline. Linked with a QR code in Settings.
+* **Create and edit** these recipes on the robot, **open them on the robot** from RecipeLog and see the
+  cooking status there. Nothing starts remotely.
+* **New style**, the one of Noë's sites: night blue or cream, five colours to choose from, and a new
+  logo that draws itself while loading. Explanations open with a "?" button.
+* **Illustrated programs, one at a time**: turn the knob to switch, "See all" shows them all. The drawings
+  follow the chosen colour.
+* **Lighter screens**: a single Recipes entry (Lidl, RecipeLog or Thermomix at the top of the page), bowl
+  temperature shown only when it is hot, larger text for steps without the robot.
+* **Hot content**: from 60 °C the blade now really speeds up one step at a time. On the Smart, the
+  setting existed but had no effect.
+* **Resume after an outage**: if the power or the app stops while cooking, the robot offers to finish,
+  with the time that was left. It never restarts by itself.
+* **Four timers at once**, visible on every screen, with a name. They survive a shutdown.
+* **My settings**: keep the cooking settings you often use.
+* **Cooking log**: the last 50 sessions, with their temperature curve.
+* **Record my recipe while cooking**: weighings, actions and cooking become the steps of a draft.
+* **Weigh everything first**, and **Ready at a set time**: the robot rings when it is time to start.
+* **Keep warm** at 65 °C, offered after hot cooking.
+* **Soft, medium or hard eggs**: 8, 10 or 14 min, starting points to adjust.
+* **Bowl too full**: the recipe page warns above 3 l, or 2.5 l of liquid at speed 10 and Turbo.
+* **Sleep screen**: large clock by day, black from 11 pm to 7 am.
+* **Phone alerts**: the robot sends them to your RecipeLog site. Nothing arrives until the site can
+  receive them.
+* **RecipeLog**: changing the site address no longer deletes drafts.
+* **Sous-vide**: if the water is not at temperature after an hour, the timer no longer starts. The robot
+  stops, warns you and asks whether to resume.
+
 ## 1.6.0
 
 ### Mon frigo, programmes et Home Assistant

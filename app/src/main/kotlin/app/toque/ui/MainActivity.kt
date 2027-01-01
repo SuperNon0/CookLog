@@ -17,9 +17,15 @@ import android.widget.TextView
 import app.toque.Prefs
 import app.toque.Sounds
 import app.toque.core.machine.RootShell
+import app.toque.core.cooking.HotBowl
+import app.toque.core.machine.SettleTimer
 import app.toque.core.ring.KnobDebounce
 import app.toque.recipes.FileImport
 import app.toque.ToqueApp
+import app.toque.core.cooking.JobOrigin
+import app.toque.core.cooking.JobTracker
+import app.toque.core.cooking.ReadyPlan
+import app.toque.core.cooking.targetC
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.EndCue
@@ -32,6 +38,11 @@ import app.toque.core.machine.Programs
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.machine.Verdict
+import app.toque.core.recipes.KitchenTimer
+import app.toque.core.recipes.KitchenTimers
+import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.Scaling
+import app.toque.core.recipes.StepTimer
 import app.toque.core.ring.RingColour
 import app.toque.recipes.LidlSync
 import app.toque.recipes.SyncService
@@ -40,6 +51,7 @@ import app.toque.ui.screens.CookScreen
 import app.toque.ui.screens.HomeScreen
 import app.toque.ui.screens.ManualScreen
 import app.toque.ui.screens.ProgramsScreen
+import app.toque.ui.screens.RecipeScreen
 import app.toque.ui.screens.RecipesScreen
 import app.toque.ui.screens.ScaleScreen
 import app.toque.ui.screens.SettingsScreen
@@ -57,13 +69,14 @@ class MainActivity : Activity() {
     private lateinit var topBar: TopBar
     private lateinit var rail: NavRail
     private lateinit var machineBar: MachineDock
+    private lateinit var distance: Distance
     private val stack = ArrayList<Screen>()
     /** Écrans de base, un par partie de l'appli, gardés pour retrouver leur état. */
     private val roots = HashMap<Section, Screen>()
     private val main = Handler(Looper.getMainLooper())
 
     // ------------------------------------------------------------------ veille de l'écran
-    private lateinit var sleepView: View
+    private lateinit var sleepView: SleepView
     private var lastActivityMs = System.currentTimeMillis()
     private var sleeping = false
     /** Le geste qui réveille l'écran ne doit pas aussi appuyer sur un bouton. */
@@ -71,6 +84,9 @@ class MainActivity : Activity() {
     private var lastWeightG = Int.MIN_VALUE
     /** Poids en attente de confirmation : un changement ne réveille qu'après deux lectures d'accord. */
     private var pendingWeightG = Int.MIN_VALUE
+    private var pendingFrames = 0L
+    /** Temps que met le poids à se poser (page Diagnostic et journal). */
+    val scaleSettle = SettleTimer()
     private var lastLidOpen: Boolean? = null
     /** Son « compte » : il part quand il reste sa durée, pour finir pile avec le programme. */
     private val endCue = EndCue()
@@ -80,24 +96,267 @@ class MainActivity : Activity() {
         override fun run() {
             val min = prefs.screenSleepMin
             val s = snapshot
-            val keepAwake = s.busy || s.faultCode.isNotEmpty() || s.turboActive
+            val keepAwake = timers.ringing != null || planDue || s.busy || s.faultCode.isNotEmpty() || s.turboActive
             if (keepAwake) lastActivityMs = System.currentTimeMillis()
+            if (sleeping) sleepView.refresh(app.cuisine)
             if (!sleeping && min > 0 && System.currentTimeMillis() - lastActivityMs >= min * 60_000L) sleepScreen()
             main.postDelayed(this, 10_000)
         }
+    }
+
+    // ------------------------------------------------------------------ minuteurs, et heure de commencer
+    val timers get() = app.cuisine.timers
+    private var ringCard: View? = null
+    private var ringBadge: View? = null
+    /** Ce que montre le bandeau : un minuteur ou l'horaire prévu. */
+    private var ringing: Any? = null
+    private var lastRingMs = 0L
+    private var planSince = 0L
+    private var lastTimerText = ""
+    private val planDue: Boolean get() = planSince > 0L
+
+    /** Compte aussi écran éteint ou appli en arrière-plan : la sonnerie part à l'heure. */
+    private val timerTick = object : Runnable {
+        override fun run() {
+            main.postDelayed(this, 250)
+            val rang = timers.tick()
+            if (rang.isNotEmpty()) {
+                app.log.write("minuteur", "terminé : ${rang.joinToString { it.label }}")
+                wakeScreen("minuteur")
+                lastRingMs = 0L
+                app.cuisine.timersRang(rang.map { it.label })
+            }
+            distance.refresh()
+            checkPlan()
+            ring()
+            app.cuisine.keepTimers()
+            if (timerText() != lastTimerText) timerChanged()
+        }
+    }
+
+    private fun timerText() = timers.list.joinToString("|") { "${it.state} ${it.label} ${(it.remainingMs + 999) / 1000}" }
+
+    private fun ring() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val t = timers.ringing
+        val what: Any? = t ?: if (planDue) app.cuisine.plan else null
+        if (what !== ringing) {
+            hideRingCard()
+            ringing = what
+            if (t != null) showTimerCard(t) else if (what != null) showPlanCard(app.cuisine.plan!!)
+        }
+        val audible = if (t != null) timers.list.any { it.audible } else planDue && now - planSince < PLAN_RING_MS
+        if (audible && (lastRingMs == 0L || now - lastRingMs >= RING_EVERY_MS)) {
+            lastRingMs = now
+            sound(Sounds.Kind.END)
+            ringBadge?.let { b -> b.post { Anim.sonner(b) } }
+        }
+    }
+
+    /** « Prêt à telle heure » : prévient quand il faut commencer. Le robot, lui, ne fait rien. */
+    private fun checkPlan() {
+        val p = app.cuisine.plan
+        val now = System.currentTimeMillis()
+        when {
+            p == null -> planSince = 0L
+            p.over(now) -> { planSince = 0L; app.cuisine.plan(null); timerChanged() }
+            p.told && planDue && now >= p.readyAt -> planSince = 0L
+            p.due(now) -> {
+                app.cuisine.plan(p.copy(told = true))
+                planSince = android.os.SystemClock.elapsedRealtime()
+                lastRingMs = 0L
+                wakeScreen("heure de commencer")
+                timerChanged()
+            }
+        }
+    }
+
+    /** Affiche tout de suite le nouvel état des minuteurs. */
+    fun timerChanged() {
+        lastTimerText = timerText()
+        ring()
+        topBar.status.kitchen()
+        Feuilles.timersMoved(this)
+        current?.onTimer()
+    }
+
+    /** Arrête la sonnerie, ou annule le compte à rebours. */
+    fun stopTimer(t: KitchenTimer) {
+        timers.remove(t)
+        timerChanged()
+    }
+
+    /** Lance un minuteur, ou dit pourquoi ce n'est pas possible. */
+    fun startTimer(label: String, timer: StepTimer, recipeId: String = "", step: Int = -1): Boolean {
+        if (timers.start(label, timer, recipeId, step) == null) {
+            toast(tr("Déjà %d minuteurs : arrêtez-en un d'abord", KitchenTimers.MAX), Ui.WARN, refus = true)
+            return false
+        }
+        timerChanged()
+        return true
+    }
+
+    private fun hideRingCard() {
+        ringCard?.let { root.removeView(it) }
+        ringCard = null
+        ringBadge = null
+    }
+
+    private fun showTimerCard(t: KitchenTimer) {
+        val late = if (t.lateMs >= 60_000) " · " + tr("terminé il y a %s, robot éteint", Ui.minutes((t.lateMs / 60_000).toInt())) else ""
+        ringCard(tr("Minuteur terminé"), t.label + late, Icon.Kind.TIMER,
+            Ui.button(this, "+2 min", Ui.Style.SECONDARY, height = 52, textSize = 17f) { t.add(120_000); timerChanged() },
+            Ui.button(this, tr("Arrêter la sonnerie"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 17f) { stopTimer(t) })
+    }
+
+    private fun showPlanCard(p: ReadyPlan) {
+        ringCard(tr("C'est l'heure de commencer"), tr("%s, pour %s", p.title, clock(p.readyAt)), Icon.Kind.CLOCK,
+            Ui.button(this, tr("Plus tard"), Ui.Style.SECONDARY, height = 52, textSize = 17f) { silencePlan() },
+            Ui.button(this, tr("Ouvrir la recette"), Ui.Style.PRIMARY, Icon.Kind.BOOK, height = 52, textSize = 17f) { openPlan() })
+    }
+
+    /** Fait taire le rappel ; l'horaire reste affiché en haut de l'écran. */
+    private fun silencePlan() {
+        planSince = 0L
+        timerChanged()
+    }
+
+    fun openPlan() {
+        val p = app.cuisine.plan ?: return
+        planSince = 0L
+        val r = app.recipes.get(p.recipeId)
+        if (r == null) {
+            app.cuisine.plan(null)
+            toast(tr("Cette recette n'est plus sur le robot"), Ui.WARN)
+        } else {
+            open(Section.RECIPES)
+            // Une page peut refuser de se fermer (recette en cours d'écriture).
+            if (stack.size == 1) push(RecipeScreen(this, r, p.factor))
+        }
+        timerChanged()
+    }
+
+    /** Bandeau qui sonne, au-dessus de l'écran sans cacher une pesée ni l'arrêt du robot. */
+    private fun ringCard(title: String, label: String, icon: Icon.Kind, second: View, first: View) {
+        val card = Ui.horizontal(this, Gravity.CENTER_VERTICAL)
+        card.background = Ui.round(Ui.SURFACE, Ui.R_FEUILLE, Ui.ACCENT, 2f)
+        card.elevation = Ui.uf(24f)
+        card.isClickable = true
+        card.setPadding(Ui.u(18), Ui.u(14), Ui.u(14), Ui.u(14))
+        val badge = Ui.badge(this, icon, Ui.ACCENT, Ui.ACCENT_SOFT, 44)
+        ringBadge = badge.getChildAt(0)
+        card.addView(badge, LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(14) })
+        val texts = Ui.vertical(this)
+        texts.addView(Ui.title(this, title, 22f))
+        texts.addView(Ui.ellipsize(Ui.text(this, label, 15.5f, Ui.TEXT2), 2))
+        card.addView(texts, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(14) })
+        card.addView(second, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        card.addView(first)
+        val lp = Ui.flp(Ui.u(760), Ui.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        lp.topMargin = Ui.u(12)
+        root.addView(card, lp)
+        ringCard = card
+    }
+
+    // ------------------------------------------------------------------ bol chaud
+    val hotBowl = HotBowl()
+    private var hotCard: View? = null
+    private val hotTimeout = Runnable { hideHotBowl() }
+
+    /** « Attention, bol chaud » : en haut de l'écran, sans rien bloquer. Un appui le ferme. */
+    private fun showHotBowl(s: Snapshot) {
+        hideHotBowl()
+        val card = Ui.horizontal(this, Gravity.CENTER_VERTICAL)
+        card.background = Ui.round(Ui.SURFACE, Ui.R_FEUILLE, Ui.WARN, 2f)
+        card.elevation = Ui.uf(24f)
+        card.setPadding(Ui.u(16), Ui.u(12), Ui.u(26), Ui.u(12))
+        val badge = Ui.badge(this, Icon.Kind.FLAME, Ui.WARN, Ui.WARN_SOFT, 44)
+        card.addView(badge, LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(14) })
+        val texts = Ui.vertical(this)
+        texts.addView(Ui.title(this, tr("Attention, bol chaud"), 22f))
+        texts.addView(Ui.text(this, if (s.bowlDetected) tr("%d °C : prenez-le par la poignée.", s.actualTempC) else tr("Prenez-le par la poignée."), 15.5f, Ui.TEXT2))
+        card.addView(texts)
+        card.isClickable = true
+        card.tap { hideHotBowl() }
+        val lp = Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        // Sous le bandeau d'un minuteur qui sonne.
+        lp.topMargin = Ui.u(if (ringCard != null) 100 else 12)
+        root.addView(card, lp)
+        hotCard = card
+        Anim.arriver(card)
+        Anim.gonfler(badge.getChildAt(0))
+        main.postDelayed(hotTimeout, 9_000)
+    }
+
+    private fun hideHotBowl() {
+        main.removeCallbacks(hotTimeout)
+        hotCard?.let { root.removeView(it) }
+        hotCard = null
+    }
+
+    // ------------------------------------------------------------------ reprise après une coupure
+
+    /** Une cuisson coupée en route : on propose de la finir, on ne relance jamais tout seul. */
+    private fun showInterrupted() {
+        val j = app.cuisine.tracker.interrupted ?: return
+        wakeScreen("cuisson interrompue")
+        val rest = j.rest
+        val away = System.currentTimeMillis() - j.savedAt
+        val lines = ArrayList<String>()
+        val ago = if (away in 60_000..30 * 86_400_000L) tr("il y a %s", Ui.minutes((away / 60_000).toInt())) else ""
+        lines += if (ago.isEmpty()) tr("« %s » s'est arrêté avant la fin.", j.spec.label) else tr("« %s » s'est arrêté %s, avant la fin.", j.spec.label, ago)
+        lines += if (rest == null) tr("Il restait %s : trop peu pour relancer ce programme. Vérifiez la cuisson et finissez à la main.", Ui.clock(j.leftMs))
+            else if (j.preheating) tr("Le préchauffage n'était pas fini : le programme reprendra au début.")
+            else tr("Il restait %s.", Ui.clock(rest.totalMs))
+        // Coupure de moins d'une minute : rien à en dire. Heure perdue (retour en 1970) : on le dit.
+        val noClock = away < 0 || away > 30 * 86_400_000L
+        if (noClock) lines += tr("Le robot n'a pas l'heure : il ne sait pas combien de temps a duré la coupure.")
+        if (j.spec.targetC > 0 && (noClock || away >= JobTracker.LONG_AWAY_MS)) lines += tr("Un plat resté tiède plus de deux heures peut rendre malade : dans le doute, jetez-le.")
+        val card = Ui.vertical(this)
+        card.background = Ui.feuille()
+        card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(22))
+        val head = Ui.horizontal(this)
+        head.addView(Ui.badge(this, Icon.Kind.BOLT, Ui.WARN, Ui.WARN_SOFT, 44), LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { rightMargin = Ui.u(14) })
+        head.addView(Ui.title(this, tr("Cuisson interrompue"), 25f), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        card.addView(head)
+        for (l in lines) card.addView(Ui.text(this, l, 17f, Ui.TEXT2).apply { setLineSpacing(0f, 1.22f) }, Ui.lp(t = 12))
+        val row = Ui.horizontal(this, Gravity.END or Gravity.CENTER_VERTICAL)
+        val drop = Ui.button(this, if (rest == null) "OK" else tr("Ne pas reprendre"), if (rest == null) Ui.Style.PRIMARY else Ui.Style.GHOST, height = 56) {
+            closeOverlay()
+            app.cuisine.tracker.forget()
+        }
+        row.addView(drop)
+        if (rest != null) row.addView(Ui.button(this, tr("Reprendre la cuisson"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 56) {
+            closeOverlay()
+            resumeJob(rest, j.restOrigin)
+        }, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
+        card.addView(row, Ui.lp(t = 24))
+        showOverlay(card, 680, dismissOnScrim = false)
+    }
+
+    private fun resumeJob(spec: JobSpec, origin: JobOrigin?) {
+        val r = origin?.let { app.recipes.get(it.recipeId) }
+        if (origin == null || r == null) {
+            startJob(spec, askPreheat = false, done = { v -> if (!v.ok) showInterrupted() })
+            return
+        }
+        open(Section.RECIPES)
+        val cook = CookScreen(this, r, origin.step, origin.factor)
+        push(cook)
+        startJob(spec, askPreheat = false, origin = origin) { v -> if (v.ok) cook.adopt(origin) else showInterrupted() }
     }
 
     private fun noteActivity() {
         lastActivityMs = System.currentTimeMillis()
     }
 
-    private fun sleepScreen() {
+    fun sleepScreen() {
         if (sleeping) return
         sleeping = true
-        app.log.write("veille", "écran éteint après ${prefs.screenSleepMin} min")
+        app.log.write("veille", "écran éteint (délai : ${prefs.screenSleepMin} min)")
         sleepView.visibility = View.VISIBLE
         sleepView.bringToFront()
-        window.attributes = window.attributes.apply { screenBrightness = 0f }
+        sleepView.refresh(app.cuisine)
         when (prefs.knobStandby) {
             "veilleuse" -> KnobLight.start(KnobLight.NIGHT_LEVEL)
             "eteint" -> KnobLight.start(0)
@@ -144,6 +403,7 @@ class MainActivity : Activity() {
             return true
         }
         noteActivity()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) app.recipeLog.session.use()
         return super.dispatchTouchEvent(ev)
     }
     private var unsubscribe: (() -> Unit)? = null
@@ -151,9 +411,13 @@ class MainActivity : Activity() {
     lateinit var sounds: Sounds
         private set
     private var toastView: View? = null
-    private var lastKnobMs = 0L
     /** Crans parasites de la molette tournée vite (voir [KnobDebounce]). */
-    private val knobFilter = KnobDebounce()
+    val knobFilter = KnobDebounce()
+    /** Crans pas encore montrés : appliqués ensemble à la prochaine image, aucun n'est perdu. */
+    private var knobSteps = 0
+    private val knobFlush = Runnable { flushKnob() }
+    /** La molette s'est arrêtée sur un changement de sens : il compte maintenant. */
+    private val knobSettle = Runnable { turnKnob(knobFilter.settle()) }
     var knobListener: ((KeyEvent) -> Unit)? = null
 
     val prefs: Prefs get() = app.prefs
@@ -173,6 +437,7 @@ class MainActivity : Activity() {
         val dm = resources.displayMetrics
         Ui.init(dm.widthPixels, dm.heightPixels)
         Ui.loadFonts(this)
+        Ui.accent = Ui.Accent.of(prefs.accent)
         Ui.apply(Ui.resolve(Ui.Theme.of(prefs.theme)))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Ui.BG))
@@ -185,6 +450,8 @@ class MainActivity : Activity() {
         val column = Ui.vertical(this)
         topBar = TopBar(this)
         column.addView(topBar, Ui.lp(Ui.MATCH, Ui.u(74)))
+        distance = Distance(this)
+        column.addView(distance.banner, Ui.lp(l = 16, t = 8, r = 16, b = 4))
         content = FrameLayout(this)
         column.addView(content, Ui.lp(Ui.MATCH, 0, 1f))
         machineBar = MachineDock(this)
@@ -194,10 +461,7 @@ class MainActivity : Activity() {
         overlay = FrameLayout(this)
         overlay.visibility = View.GONE
         root.addView(overlay, Ui.flp())
-        sleepView = View(this).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            visibility = View.GONE
-        }
+        sleepView = SleepView(this).apply { visibility = View.GONE }
         root.addView(sleepView, Ui.flp())
         setContentView(root)
 
@@ -214,8 +478,9 @@ class MainActivity : Activity() {
         }, 4_000)
 
         KnobLight.log = { m -> app.log.write("molette", m) }
-        sounds = Sounds(this, app.log)
+        sounds = Sounds(this, prefs, app.log)
         sounds.load()
+        main.post(timerTick)
         Ui.tapSound = { if (prefs.sound && prefs.keySound) sounds.play(Sounds.Kind.TAP) }
         val reopen = reopenSection
         reopenSection = null
@@ -239,6 +504,7 @@ class MainActivity : Activity() {
             } else splash.start()
         }
 
+        app.cuisine.follow()
         app.machine.connect()
         // Le pilote moteur est une appli à part : prévenir s'il manque ou n'est pas de la même version.
         main.postDelayed({
@@ -270,23 +536,15 @@ class MainActivity : Activity() {
             prefs.lastUpdateCheck = System.currentTimeMillis()
             Thread {
                 try {
-                    val r = Updater(this).check(prefs.betaUpdates)
+                    val r = Updater(this).check().newer
                     if (r != null) main.post {
-                        val name = if (r.beta) tr("%s bêta (%s)", r.version, r.commit.take(7)) else r.version
-                        toast(tr("Nouvelle version disponible : %s", name) + " · " + tr("Réglages") + " › " + tr("Mises à jour"), Ui.OK)
+                        toast(tr("Nouvelle version disponible : %s", r.version) + " · " + tr("Réglages") + " › " + tr("Mises à jour"), Ui.OK)
                     }
                 } catch (_: Exception) {
                 }
             }.apply { priority = Thread.MIN_PRIORITY }.start()
         }, 20_000)
         open(reopen ?: Section.HOME)
-    }
-
-    /** Applique la langue choisie dans les réglages : l'interface est reconstruite, on revient aux réglages. */
-    fun applyLanguage() {
-        I18n.select(I18n.resolve(prefs.language, Locale.getDefault().language).code)
-        reopenSection = Section.SETTINGS
-        recreate()
     }
 
     /** Applique le thème choisi : l'interface est reconstruite, on revient aux réglages. */
@@ -301,7 +559,7 @@ class MainActivity : Activity() {
             main.postDelayed(this, 30_000)
             if (Ui.Theme.of(prefs.theme) != Ui.Theme.AUTO) return
             if (Ui.resolve(Ui.Theme.AUTO) == Ui.theme) return
-            if (stack.size != 1 || snapshot.busy || overlay.visibility == View.VISIBLE) return
+            if (stack.size != 1 || snapshot.busy || overlay.visibility == View.VISIBLE || distance.shown) return
             // Écran en veille : on attend le prochain réveil, une recréation le rallumerait (issue #20).
             if (sleeping) return
             reopenSection = stack.first().section
@@ -314,6 +572,10 @@ class MainActivity : Activity() {
         super.onStart()
         unsubscribe = app.machine.onSnapshot { s -> dispatchSnapshot(s) }
         unsubscribeEvents = app.machine.onEvent { e -> onMachineEvent(e) }
+        app.recipeLog.opener = opener
+        app.recipeLog.remote = distance
+        app.cuisine.onInterrupted = { showInterrupted() }
+        if (app.cuisine.tracker.interrupted != null && !overlayShown) main.post { showInterrupted() }
         main.removeCallbacks(themeCheck)
         main.postDelayed(themeCheck, 30_000)
         noteActivity()
@@ -328,16 +590,22 @@ class MainActivity : Activity() {
         // Un changement n'est réel que confirmé par la lecture suivante : un pic d'un instant (trame
         // parasite, issue #2) ne réveille jamais l'écran, même si sa valeur a l'air réaliste.
         val w = s.weightG
+        if (s.hasSample && !s.busy) scaleSettle.feed(android.os.SystemClock.elapsedRealtime(), w)?.let {
+            app.log.write("balance", "${if (it.grams > 0) "+" else ""}${it.grams} g, chiffre posé en ${it.ms} ms")
+        }
         var weighing = false
         when {
             lastWeightG == Int.MIN_VALUE -> lastWeightG = w
             kotlin.math.abs(w - lastWeightG) >= WAKE_WEIGHT_G -> {
-                if (pendingWeightG != Int.MIN_VALUE && kotlin.math.abs(w - pendingWeightG) < WAKE_WEIGHT_G) {
+                if (pendingWeightG != Int.MIN_VALUE && s.rxFrames == pendingFrames) {
+                    // Le même message de la base, montré deux fois : ce n'est pas une confirmation.
+                } else if (pendingWeightG != Int.MIN_VALUE && kotlin.math.abs(w - pendingWeightG) < WAKE_WEIGHT_G) {
                     weighing = true
                     lastWeightG = w
                     pendingWeightG = Int.MIN_VALUE
                 } else {
                     pendingWeightG = w // à confirmer par la lecture suivante
+                    pendingFrames = s.rxFrames
                 }
             }
             else -> {
@@ -346,6 +614,8 @@ class MainActivity : Activity() {
                 lastWeightG = w
             }
         }
+        if (hotBowl.feed(android.os.SystemClock.elapsedRealtime(), s)) showHotBowl(s)
+        if (!hotBowl.hot || s.running) hideHotBowl()
         val lid = lastLidOpen != null && lastLidOpen != s.lidOpen
         lastLidOpen = s.lidOpen
         when {
@@ -391,6 +661,10 @@ class MainActivity : Activity() {
         if (preparing) { super.onStop(); return }
         unsubscribe?.invoke()
         unsubscribeEvents?.invoke()
+        app.cuisine.onInterrupted = null
+        if (app.recipeLog.opener === opener) app.recipeLog.opener = null
+        if (app.recipeLog.remote === distance) app.recipeLog.remote = null
+        distance.cancel(tr("CookLog n'est pas affiché sur le robot."))
         main.removeCallbacks(themeCheck)
         main.removeCallbacks(sleepCheck)
         // Une recréation (thème, langue) n'est pas un vrai passage en arrière-plan : pas de réveil (issue #20).
@@ -402,6 +676,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (preparing) { super.onDestroy(); return }
         Ui.tapSound = {}
+        main.removeCallbacks(timerTick)
         sounds.release()
         super.onDestroy()
     }
@@ -437,7 +712,8 @@ class MainActivity : Activity() {
             when (section) {
                 Section.HOME -> HomeScreen(this)
                 Section.RECIPES -> RecipesScreen(this)
-                Section.THERMOMIX -> RecipesScreen(this, thermomix = true)
+                Section.RECIPELOG -> RecipesScreen(this, origin = RecipesScreen.Origin.RECIPELOG)
+                Section.THERMOMIX -> RecipesScreen(this, origin = RecipesScreen.Origin.THERMOMIX)
                 Section.MANUAL -> ManualScreen(this)
                 Section.PROGRAMS -> ProgramsScreen(this)
                 Section.SCALE -> ScaleScreen(this)
@@ -455,13 +731,22 @@ class MainActivity : Activity() {
         hideKeyboard()
         stack.lastOrNull()?.onHide()
         stack += s
-        show(s)
+        show(s, 1)
     }
 
     /** Remplace l'écran courant (pas de retour vers lui). */
     fun replace(s: Screen) {
         hideKeyboard()
         stack.removeLastOrNull()?.onHide()
+        stack += s
+        show(s)
+    }
+
+    /** Retire du dessus de la pile les écrans visés par [drop], puis affiche [s] à leur place. */
+    fun backTo(s: Screen, drop: (Screen) -> Boolean) {
+        hideKeyboard()
+        stack.lastOrNull()?.onHide()
+        while (stack.size > 1 && drop(stack.last())) stack.removeAt(stack.size - 1)
         stack += s
         show(s)
     }
@@ -473,22 +758,50 @@ class MainActivity : Activity() {
         hideKeyboard()
         top.onHide()
         stack.removeAt(stack.size - 1)
-        show(stack.last())
+        show(stack.last(), -1)
     }
 
     fun home() = open(Section.HOME)
 
-    private fun show(s: Screen) {
+    private val opener: (Recipe, Double) -> String? = { r, f -> openFromRecipeLog(r, f) }
+
+    /**
+     * « Ouvrir sur le robot » : affiche la recette à sa première étape, par-dessus l'écran en cours, et
+     * ne lance rien. Rend la raison du refus, ou null.
+     */
+    fun openFromRecipeLog(r: Recipe, factor: Double): String? {
+        val s = snapshot
+        if (s.hasFault) return tr("Le robot signale une alerte.")
+        if (s.busy || s.turboActive) return tr("Le robot est déjà en marche.")
+        wakeScreen("RecipeLog")
+        closeOverlay()
+        val top = current as? CookScreen
+        if (top == null || top.recipe.id != r.id || top.index != 0 || top.factor != Scaling.clamp(factor)) push(CookScreen(this, r, 0, factor))
+        toast(tr("Ouverte depuis RecipeLog : %s", r.title), Ui.OK)
+        return null
+    }
+
+    /** [sens] : 1 on avance, -1 on revient, 0 on change de partie. */
+    private fun show(s: Screen, sens: Int = 0) {
+        // Des crans tournés sur la page d'avant ne règlent rien sur celle-ci.
+        knobSteps = 0
+        knobFilter.settle() // crans de la page d'avant
+        root.removeCallbacks(knobFlush)
         content.removeAllViews()
         val v = s.view
         (v.parent as? FrameLayout)?.removeView(v)
         content.addView(v, Ui.flp())
+        Anim.page(v, sens)
         topBar.visibility = if (s.showTopBar) View.VISIBLE else View.GONE
         topBar.setTitle(s.title, s.subtitle, stack.size > 1)
+        topBar.setActions(s.actions)
         rail.select(stack.firstOrNull()?.section)
+        if (sens >= 0) s.onOpen()
         s.onShow()
         s.onSnapshot(snapshot)
-        app.cooking = stack.filterIsInstance<CookScreen>().lastOrNull()?.let { it.recipe to it.index }
+        val cook = stack.filterIsInstance<CookScreen>().lastOrNull()
+        app.cookingFactor = cook?.factor ?: 1.0
+        app.cooking = cook?.let { it.recipe to it.index }
     }
 
     fun refreshTitle() {
@@ -497,6 +810,10 @@ class MainActivity : Activity() {
 
     override fun onBackPressed() {
         if (preparing) return
+        if (distance.shown) {
+            distance.cancel()
+            return
+        }
         if (overlay.visibility == View.VISIBLE) {
             closeOverlay()
             return
@@ -506,6 +823,10 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ bouton rotatif
 
+    private fun isKnobPress(k: Int): Boolean = prefs.knobPress.let {
+        if (it >= 0) it == k else k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (preparing) return super.dispatchKeyEvent(event)
         if (sleeping) {
@@ -513,6 +834,15 @@ class MainActivity : Activity() {
             return true
         }
         noteActivity()
+        app.recipeLog.session.use()
+        if (distance.shown && event.keyCode != KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_DOWN && isKnobPress(event.keyCode)) distance.onKnobPress()
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && timers.ringing != null && isKnobPress(event.keyCode)) {
+            stopTimer(timers.ringing!!)
+            return true
+        }
         knobListener?.let { l ->
             if (event.action == KeyEvent.ACTION_DOWN) l(event)
             return true
@@ -521,23 +851,55 @@ class MainActivity : Activity() {
             val k = event.keyCode
             val left = prefs.knobLeft.let { if (it >= 0) it == k else k == KeyEvent.KEYCODE_DPAD_LEFT }
             val right = prefs.knobRight.let { if (it >= 0) it == k else k == KeyEvent.KEYCODE_DPAD_RIGHT }
-            val press = prefs.knobPress.let {
-                if (it >= 0) it == k else k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
-            }
+            val press = isKnobPress(k)
+            // Bouton gardé enfoncé : Android répète l'appui, qui ferait démarrer puis mettre en pause.
+            if ((left || right || press) && event.repeatCount > 0) return true
             val s = current
             if (s != null && currentFocus !is android.widget.EditText) {
                 if (left || right) {
-                    val steps = knobFilter.feed(if (right) 1 else -1, event.eventTime)
-                    if (steps == 0) return true
-                    var handled = false
-                    repeat(kotlin.math.abs(steps)) { handled = s.onKnob(if (steps > 0) 1 else -1) || handled }
-                    if (handled) return true
+                    feedKnob(if (right) 1 else -1, event.eventTime)
+                    return true
                 }
-                if (press && s.onKnobPress()) return true
+                if (press) {
+                    // Les derniers crans d'abord : l'appui porte sur la valeur choisie.
+                    root.removeCallbacks(knobSettle)
+                    turnKnob(knobFilter.settle())
+                    flushKnob()
+                    if (s.onKnobPress()) return true
+                }
             }
         }
         return super.dispatchKeyEvent(event)
     }
+
+    private fun feedKnob(step: Int, atMs: Long) {
+        turnKnob(knobFilter.feed(step, atMs))
+        root.removeCallbacks(knobSettle)
+        if (knobFilter.waiting) root.postDelayed(knobSettle, knobFilter.waitMs)
+    }
+
+    /**
+     * Tournée vite, la molette envoie plusieurs crans par image : ils s'additionnent et l'écran ne se
+     * redessine qu'une fois. Sans cela, l'écran prenait du retard sur la main.
+     */
+    private fun turnKnob(steps: Int) {
+        if (steps == 0) return
+        // Demi-tour dans la même image : les deux sens comptent, ils ne s'annulent pas.
+        if (knobSteps * steps < 0) flushKnob()
+        if (knobSteps == 0) root.postOnAnimation(knobFlush)
+        knobSteps += steps
+    }
+
+    private fun flushKnob() {
+        val n = knobSteps
+        knobSteps = 0
+        root.removeCallbacks(knobFlush)
+        val s = current ?: return
+        // Page sans réglage à la molette : elle la fait défiler.
+        if (n != 0 && !s.onKnob(n)) defileur.sur(s.view)?.avancer(n * Ui.u(90))
+    }
+
+    private val defileur = Defileur.Page()
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (preparing) return super.dispatchGenericMotionEvent(event)
@@ -546,13 +908,15 @@ class MainActivity : Activity() {
             return true
         }
         noteActivity()
+        app.recipeLog.session.use()
+        if (distance.shown) return true
         if (event.action == MotionEvent.ACTION_SCROLL) {
             // Encodeur rotatif (AXIS_SCROLL) ou molette (AXIS_VSCROLL)
             val v = event.getAxisValue(AXIS_SCROLL).let { if (it == 0f) -event.getAxisValue(MotionEvent.AXIS_VSCROLL) else it }
-            val now = System.currentTimeMillis()
-            if (v != 0f && now - lastKnobMs > 40) {
-                lastKnobMs = now
-                if (current?.onKnob(if (v > 0) 1 else -1) == true) return true
+            if (v != 0f && overlay.visibility != View.VISIBLE) {
+                // Un évènement peut porter plusieurs crans : tous comptent.
+                repeat(Math.round(kotlin.math.abs(v)).coerceIn(1, 20)) { feedKnob(if (v > 0) 1 else -1, event.eventTime) }
+                return true
             }
         }
         return super.dispatchGenericMotionEvent(event)
@@ -585,10 +949,25 @@ class MainActivity : Activity() {
                 if (!cuePlayed && Sounds.Kind.COUNTDOWN in sounds.custom)
                     app.log.write("sons", "compte : pas joué (son ${length ?: "?"} ms, programme ${snapshot.totalMs} ms, sons ${if (prefs.sound) "activés" else "coupés"})")
                 cuePlayed = false
+                // Recette guidée quittée pendant la cuisson : elle reprendra à l'étape suivante.
+                app.cuisine.activeProgress?.let { p ->
+                    val last = p.finish()
+                    if (last >= 0 && prefs.guidedRecipe == p.recipeId && stack.none { it is CookScreen }) {
+                        val n = app.recipes.get(p.recipeId)?.steps?.size ?: 0
+                        if (n > 0) prefs.guidedStep = (last + 1).coerceAtMost(n - 1)
+                    }
+                }
             }
             EventType.FAULT -> { sound(Sounds.Kind.ALERT); toast(e.message, Ui.DANGER) }
-            EventType.LID_OPENED -> if (snapshot.busy || snapshot.state != null) toast(tr("Couvercle ouvert : pause"), Ui.WARN)
-            EventType.JOB_PAUSED -> if (e.message != PauseReason.USER.label) { sound(Sounds.Kind.PAUSE); toast(e.message, Ui.WARN) }
+            EventType.LID_OPENED -> if (snapshot.busy || snapshot.state != null) toast(tr("Couvercle ouvert : pause"), Ui.WARN, refus = true)
+            EventType.JOB_PAUSED -> if (e.message == PauseReason.PREHEAT.label) {
+                sound(Sounds.Kind.ALERT)
+                infoDialog(
+                    tr("Température pas atteinte"),
+                    tr("Après une heure de chauffe, l'eau n'est toujours pas à la température demandée. Le minuteur n'est pas parti et la chauffe est arrêtée.\n\nVérifiez l'eau et le bol, puis reprenez pour chauffer encore, ou arrêtez. Sans réponse, le programme s'annule au bout de 10 min."),
+                    icon = Icon.Kind.THERMO,
+                )
+            } else if (e.message != PauseReason.USER.label) { sound(Sounds.Kind.PAUSE); toast(e.message, Ui.WARN) }
             EventType.TURBO_END -> toast(e.message, Ui.TEXT2)
             else -> Unit
         }
@@ -603,11 +982,12 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ dialogues et messages
 
-    fun toast(message: String, color: Int = Ui.TEXT) {
+    /** [refus] : le message dit « non » de la tête (réglage refusé, couvercle ouvert). */
+    fun toast(message: String, color: Int = Ui.TEXT, refus: Boolean = false) {
         toastView?.let { root.removeView(it) }
         val t = Ui.horizontal(this, Gravity.CENTER_VERTICAL)
         t.setPadding(Ui.u(20), Ui.u(13), Ui.u(24), Ui.u(13))
-        t.background = Ui.round(Ui.DOCK, 30f)
+        t.background = Ui.round(Ui.DOCK, 30f, Ui.STROKE, 1f)
         t.elevation = Ui.uf(12f)
         val dotColor = when (color) {
             Ui.WARN -> MachineDock.DOCK_WARN
@@ -623,8 +1003,8 @@ class MainActivity : Activity() {
         lp.leftMargin = Ui.u(90)
         root.addView(t, lp)
         toastView = t
-        t.alpha = 0f
-        t.animate().alpha(1f).setDuration(150).start()
+        Anim.arriver(t)
+        if (refus) Anim.secouer(t)
         main.postDelayed({
             if (toastView === t) {
                 t.animate().alpha(0f).setDuration(200).withEndAction { root.removeView(t); if (toastView === t) toastView = null }.start()
@@ -633,7 +1013,7 @@ class MainActivity : Activity() {
     }
 
     fun refusal(v: Verdict) {
-        if (!v.ok) toast(v.message, Ui.WARN)
+        if (!v.ok) toast(v.message, Ui.WARN, refus = true)
     }
 
     /** Affiche une carte modale au centre de l'écran. */
@@ -649,6 +1029,7 @@ class MainActivity : Activity() {
         overlay.visibility = View.VISIBLE
         overlay.alpha = 0f
         overlay.animate().alpha(1f).setDuration(120).start()
+        Anim.arriver(card)
     }
 
     fun closeOverlay() {
@@ -656,13 +1037,17 @@ class MainActivity : Activity() {
         overlay.removeAllViews()
     }
 
+    /** Fenêtre du contrôle à distance, au-dessus de tout, même d'un autre dialogue. */
+    fun addLayer(v: View) = root.addView(v, Ui.flp())
+    fun removeLayer(v: View) = root.removeView(v)
+
     val overlayShown: Boolean get() = overlay.visibility == View.VISIBLE
 
     /** Dialogue de confirmation. */
     fun confirm(title: String, message: String, yes: String, no: String = tr("Annuler"),
                 danger: Boolean = false, icon: Icon.Kind = Icon.Kind.WARNING, onYes: () -> Unit) {
         val card = Ui.vertical(this)
-        card.background = Ui.round(Ui.SURFACE, 26f)
+        card.background = Ui.feuille()
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(22))
         val head = Ui.horizontal(this)
         head.addView(Ui.badge(this, icon, if (danger) Ui.DANGER else Ui.ACCENT, if (danger) Ui.DANGER_SOFT else Ui.ACCENT_SOFT, 44),
@@ -684,7 +1069,7 @@ class MainActivity : Activity() {
     /** Dialogue d'information (un seul bouton OK). */
     fun infoDialog(title: String, message: String, ok: String = "OK", icon: Icon.Kind = Icon.Kind.STEAM) {
         val card = Ui.vertical(this)
-        card.background = Ui.round(Ui.SURFACE, 26f)
+        card.background = Ui.feuille()
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(22))
         val head = Ui.horizontal(this)
         head.addView(Ui.badge(this, icon, Ui.ACCENT, Ui.ACCENT_SOFT, 44),
@@ -699,9 +1084,9 @@ class MainActivity : Activity() {
     }
 
     /** Choix de préchauffage avant la cuisson vapeur (identique au Monsieur Cuisine Smart). */
-    private fun askSteamPreheat(spec: JobSpec, onHotConfirmed: () -> Unit, done: (Verdict) -> Unit) {
+    private fun askSteamPreheat(spec: JobSpec, onHotConfirmed: () -> Unit, done: (Verdict) -> Unit, origin: JobOrigin?) {
         val card = Ui.vertical(this)
-        card.background = Ui.round(Ui.SURFACE, 26f)
+        card.background = Ui.feuille()
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(24))
         val head = Ui.horizontal(this)
         head.addView(Ui.badge(this, Icon.Kind.STEAM, Ui.ACCENT, Ui.ACCENT_SOFT, 44),
@@ -719,28 +1104,29 @@ class MainActivity : Activity() {
             .apply { setLineSpacing(0f, 1.22f) }, Ui.lp(t = 14, b = 22))
         card.addView(Ui.button(this, tr("Oui, préchauffer"), Ui.Style.PRIMARY, Icon.Kind.STEAM, height = 56, textSize = 18f) {
             closeOverlay()
-            launchJob(spec.copy(preheat = true, preheatDurationMs = Programs.STEAM_PREHEAT_MS), onHotConfirmed, done)
+            launchJob(spec.copy(preheat = true, preheatDurationMs = Programs.STEAM_PREHEAT_MS), onHotConfirmed, done, origin)
         }, Ui.lp(Ui.MATCH, Ui.WRAP))
         card.addView(Ui.button(this, tr("Non, sans préchauffer"), Ui.Style.SECONDARY, Icon.Kind.PLAY, height = 56, textSize = 18f) {
             closeOverlay()
-            launchJob(spec.copy(preheat = false, preheatDurationMs = 0L), onHotConfirmed, done)
+            launchJob(spec.copy(preheat = false, preheatDurationMs = 0L), onHotConfirmed, done, origin)
         }, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
         showOverlay(card, 600)
     }
 
     /**
      * Démarre un programme ; pour la vapeur, demande d'abord s'il faut préchauffer (comme le
-     * Monsieur Cuisine Smart) ; si le contenu est chaud, demande la confirmation de mixage.
+     * Monsieur Cuisine Smart), sauf si l'étape de recette le dit déjà ([askPreheat] à false) ; si le contenu est chaud, demande la confirmation de mixage.
      */
-    fun startJob(spec: JobSpec, onHotConfirmed: () -> Unit = {}, done: (Verdict) -> Unit = {}) {
-        if (spec.kind == JobKind.STEAM && spec.smartProgram.isEmpty() && !spec.preheat) {
-            askSteamPreheat(spec, onHotConfirmed, done)
+    fun startJob(spec: JobSpec, askPreheat: Boolean = true, onHotConfirmed: () -> Unit = {}, origin: JobOrigin? = null, done: (Verdict) -> Unit = {}) {
+        if (askPreheat && spec.kind == JobKind.STEAM && spec.smartProgram.isEmpty() && !spec.preheat) {
+            askSteamPreheat(spec, onHotConfirmed, done, origin)
             return
         }
-        launchJob(spec, onHotConfirmed, done)
+        launchJob(spec, onHotConfirmed, done, origin)
     }
 
-    private fun launchJob(spec: JobSpec, onHotConfirmed: () -> Unit, done: (Verdict) -> Unit) {
+    private fun launchJob(spec: JobSpec, onHotConfirmed: () -> Unit, done: (Verdict) -> Unit, origin: JobOrigin?) {
+        app.launchedProgram = if (spec.smartProgram.isEmpty()) null else spec.label to spec.smartProgram
         machine.start(spec) { v ->
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND) && v.violations.size == 1) {
                 confirm(
@@ -751,9 +1137,10 @@ class MainActivity : Activity() {
                     tr("Mixer quand même"), icon = Icon.Kind.THERMO,
                 ) {
                     onHotConfirmed()
-                    machine.start(spec.copy(hotBlendConfirmed = true)) { v2 -> refusal(v2); done(v2) }
+                    machine.start(spec.copy(hotBlendConfirmed = true)) { v2 -> if (v2.ok) app.cuisine.started(spec, origin); refusal(v2); done(v2) }
                 }
             } else {
+                if (v.ok) app.cuisine.started(spec, origin)
                 refusal(v)
                 done(v)
             }
@@ -788,8 +1175,8 @@ class MainActivity : Activity() {
         }
         confirm(
             tr("Ouvrir l'appli d'origine"),
-            tr("Camybrith Cooking libère le moteur et lance l'appli Monsieur Cuisine d'origine, qui se synchronise avec les serveurs Lidl comme d'habitude.\n\n" +
-                "Revenez ensuite à Camybrith Cooking avec le bouton « Retour à Camybrith Cooking » affiché par-dessus (vous pouvez le déplacer) : les recettes seront importées automatiquement."),
+            tr("CookLog libère le moteur et lance l'appli Monsieur Cuisine d'origine, qui se synchronise avec les serveurs Lidl comme d'habitude.\n\n" +
+                "Revenez ensuite à CookLog avec le bouton « Retour à CookLog » affiché par-dessus (vous pouvez le déplacer) : les recettes seront importées automatiquement."),
             tr("Ouvrir"), icon = Icon.Kind.SYNC,
         ) {
             machine.suspendPort { v ->
@@ -798,7 +1185,7 @@ class MainActivity : Activity() {
                     // Sans bouton de retour, impossible de revenir à Toque : on n'ouvre pas.
                     if (!ReturnBubble.ensurePermission(this)) {
                         main.post {
-                            toast(tr("Impossible d'afficher le bouton « Retour à Camybrith Cooking » (root ?) : ouverture annulée"), Ui.WARN)
+                            toast(tr("Impossible d'afficher le bouton « Retour à CookLog » (root ?) : ouverture annulée"), Ui.WARN)
                             machine.resumePort()
                         }
                         return@Thread
@@ -827,7 +1214,7 @@ class MainActivity : Activity() {
     /** Commandes d'Android, pour se passer de sa barre de navigation (appui long sur l'heure). */
     fun androidCommands() {
         val card = Ui.vertical(this)
-        card.background = Ui.round(Ui.BG, 28f)
+        card.background = Ui.feuille(Ui.BG)
         card.setPadding(Ui.u(26), Ui.u(20), Ui.u(26), Ui.u(22))
         card.addView(Ui.title(this, tr("Commandes Android"), 25f))
         card.addView(Ui.text(this, tr("Envoyées à Android comme les boutons de sa barre de navigation."), 15f, Ui.TEXT3), Ui.lp(t = 6))
@@ -847,18 +1234,21 @@ class MainActivity : Activity() {
         showOverlay(card, 760)
     }
 
-    fun openAndroidSettings() {
+    fun openAndroidSettings() = openOutside(Intent(android.provider.Settings.ACTION_SETTINGS))
+
+    /** Ouvre un écran hors de CookLog, avec le bouton « Retour à CookLog » par-dessus. */
+    fun openOutside(intent: Intent) {
         Thread {
             val ok = ReturnBubble.ensurePermission(this)
             main.post {
                 if (!ok) {
-                    toast(tr("Impossible d'afficher le bouton « Retour à Camybrith Cooking » (root ?) : ouverture annulée"), Ui.WARN)
+                    toast(tr("Impossible d'afficher le bouton « Retour à CookLog » (root ?) : ouverture annulée"), Ui.WARN)
                     return@post
                 }
                 prefs.returnBubble = true
                 ReturnBubble.start(this)
                 try {
-                    startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: Exception) {
                     prefs.returnBubble = false
                     ReturnBubble.stop(this)
@@ -868,6 +1258,10 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        /** La sonnerie du minuteur reprend toutes les 3 s. */
+        private const val RING_EVERY_MS = 3_000L
+        /** « C'est l'heure de commencer » se fait entendre une minute. */
+        private const val PLAN_RING_MS = 60_000L
         /** Partie à rouvrir après une reconstruction (langue, thème). */
         private var reopenSection: Section? = null
 
@@ -884,6 +1278,12 @@ class MainActivity : Activity() {
         /** MotionEvent.AXIS_SCROLL (API 26), valeur fixe pour Android 6. */
         private const val AXIS_SCROLL = 26
         private val clockFormat = SimpleDateFormat("HH:mm", Locale.FRANCE)
+
+        /** Heure d'un instant, « 19:30 ». */
+        fun clock(ms: Long): String {
+            clockFormat.timeZone = java.util.TimeZone.getDefault()
+            return clockFormat.format(Date(ms))
+        }
 
         /** Heure affichée ; le fuseau peut changer en cours de route (réglage automatique). */
         fun now(): String {

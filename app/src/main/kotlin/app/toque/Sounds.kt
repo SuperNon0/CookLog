@@ -22,7 +22,10 @@ import java.util.zip.ZipFile
  * Le son « compte » n'existe que s'il est fourni : il part quand il reste sa durée dans un programme,
  * pour finir pile avec lui (voir EndCue).
  */
-class Sounds(private val c: Context, private val log: Logbook? = null) {
+class Sounds(private val c: Context, private val prefs: Prefs, private val log: Logbook? = null) {
+    /** Séries de sons fournies (assets/sons/<clé>/, fabriquées par personnalisation/marque/sons.py). */
+    enum class Style(val key: String) { APPLI("appli"), BOIS("bois"), CRISTAL("cristal"), RETRO("retro") }
+
     /** [builtIn] : fourni avec l'appli (sinon joué seulement si on dépose le sien). */
     enum class Kind(val file: String, val builtIn: Boolean = true) {
         STARTUP("demarrage"), START("debut"), END("fin"), RECIPE("recette"), ALERT("alerte"), PAUSE("pause"), TAP("appui"),
@@ -59,6 +62,25 @@ class Sounds(private val c: Context, private val log: Logbook? = null) {
         return listOf("wav", "ogg", "mp3").map { File(dir, "${k.file}.$it") }.firstOrNull { it.isFile && it.length() > 0 }
     }
 
+    /** Un fichier personnel existe pour ce moment. */
+    fun hasOwn(k: Kind): Boolean = own(k) != null
+
+    /**
+     * Ce qui sera joué : la clé d'un [Style], [PERSO] ou [MUET]. Une alerte ne se coupe jamais : c'est
+     * elle qui prévient d'un problème de chauffe ou de moteur.
+     */
+    fun choice(k: Kind): String {
+        val c = prefs.soundChoice(k.file)
+        return when {
+            c == MUET && k != Kind.ALERT -> MUET
+            (c.isEmpty() || c == PERSO) && hasOwn(k) -> PERSO
+            Style.values().any { it.key == c } -> c
+            else -> Style.APPLI.key
+        }
+    }
+
+    fun choose(k: Kind, choice: String) = prefs.setSoundChoice(k.file, choice)
+
     @Synchronized
     fun load() {
         release()
@@ -80,7 +102,9 @@ class Sounds(private val c: Context, private val log: Logbook? = null) {
         val mine = ArrayList<Kind>()
         for (k in Kind.values()) {
             try {
-                val file = own(k)
+                val choice = if (k.builtIn) choice(k) else PERSO
+                if (choice == MUET) continue
+                val file = if (choice == PERSO) own(k) else null
                 if (file == null && !k.builtIn) continue
                 if (file != null && k != Kind.TAP) {
                     mine += k
@@ -96,7 +120,7 @@ class Sounds(private val c: Context, private val log: Logbook? = null) {
                     mine += k
                     p.load(file.path, 1)
                 } else {
-                    c.assets.openFd("sons/${k.file}.wav").use { p.load(it, 1) }
+                    c.assets.openFd(if (choice == Style.APPLI.key) "sons/${k.file}.wav" else "sons/$choice/${k.file}.wav").use { p.load(it, 1) }
                 }
                 if (id != 0) ids[k] = id
             } catch (e: Exception) {
@@ -272,9 +296,11 @@ class Sounds(private val c: Context, private val log: Logbook? = null) {
         get() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         set(v) = audio.setStreamVolume(AudioManager.STREAM_MUSIC, v.coerceIn(0, maxVolume), 0)
 
-    private companion object {
+    companion object {
+        const val PERSO = "perso"
+        const val MUET = "aucun"
         /** En dessous, on ne cherche pas dans le fichier : on part du début. */
-        const val MIN_SEEK_MS = 60L
+        private const val MIN_SEEK_MS = 60L
     }
 
     @Synchronized

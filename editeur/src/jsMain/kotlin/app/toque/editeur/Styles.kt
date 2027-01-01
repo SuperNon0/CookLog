@@ -8,26 +8,26 @@ import org.jetbrains.compose.web.css.px
 /** Couleurs et formes de l'appli (app/…/ui/Ui.kt), en variables CSS : thème clair ou sombre. */
 object Palette {
     val light = mapOf(
-        "bg" to "#F5EFE6", "rail" to "#EBE2D4", "surface" to "#FFFCF8", "surface2" to "#EFE6D9", "surface3" to "#E3D7C6",
-        "stroke" to "#E0D3C1", "text" to "#2B211A", "text2" to "#65574B", "text3" to "#857669",
-        "accent" to "#B4532F", "accent-soft" to "#F3DED3", "on-accent" to "#FFFFFF",
-        "cool" to "#2C766A", "cool-soft" to "#D9ECE7", "ok" to "#2E7D4F", "ok-soft" to "#DCEFE2",
-        "warn" to "#94600F", "warn-soft" to "#F6E7C8", "danger" to "#B83A2E", "danger-soft" to "#F7DCD8",
-        "shadow" to "rgba(43,33,26,0.10)",
+        "bg" to "#F5F3EE", "rail" to "#FFFFFF", "surface" to "#FFFFFF", "surface2" to "#EBE7DE", "surface3" to "#DDD8CC",
+        "stroke" to "#D5CFC1", "text" to "#1B1D22", "text2" to "#454A55", "text3" to "#666B77",
+        "accent" to "#5A48D0", "accent-soft" to "#E8E5F8", "on-accent" to "#FFFFFF",
+        "cool" to "#1B6AA8", "cool-soft" to "#DFEAF3", "ok" to "#1B6AA8", "ok-soft" to "#DFEAF3",
+        "warn" to "#94560A", "warn-soft" to "#F0E7DD", "danger" to "#BF3F2C", "danger-soft" to "#F6E4E1",
+        "shadow" to "rgba(20,18,12,0.10)",
     )
     val dark = mapOf(
-        "bg" to "#13110F", "rail" to "#0D0C0A", "surface" to "#1D1A17", "surface2" to "#28241F", "surface3" to "#342E28",
-        "stroke" to "#3A332C", "text" to "#F3ECE3", "text2" to "#B6AB9E", "text3" to "#8C8175",
-        "accent" to "#E0915F", "accent-soft" to "#3A2A1F", "on-accent" to "#22140A",
-        "cool" to "#7CC4B4", "cool-soft" to "#1E302C", "ok" to "#6FCF97", "ok-soft" to "#1C2F23",
-        "warn" to "#E9B860", "warn-soft" to "#3A2E17", "danger" to "#F06A5E", "danger-soft" to "#3D1D1A",
-        "shadow" to "rgba(0,0,0,0.35)",
+        "bg" to "#0B0F17", "rail" to "#0F1520", "surface" to "#141B28", "surface2" to "#1E2737", "surface3" to "#2B3549",
+        "stroke" to "#2B3549", "text" to "#E7EBF3", "text2" to "#AAB3C5", "text3" to "#8A94AA",
+        "accent" to "#A99BFF", "accent-soft" to "#292D46", "on-accent" to "#120D2E",
+        "cool" to "#63B3ED", "cool-soft" to "#1F3044", "ok" to "#63B3ED", "ok-soft" to "#1F3044",
+        "warn" to "#EFB36B", "warn-soft" to "#333031", "danger" to "#EF7D6B", "danger-soft" to "#332931",
+        "shadow" to "rgba(0,0,0,0.42)",
     )
 
     /** Vignette sans photo : comme Ui.placeholderColors. */
     fun placeholder(seed: String, dark: Boolean): Pair<String, String> {
-        val p = if (dark) listOf("#4A3424", "#3F3A26", "#2E3A2C", "#47302B", "#3E3324", "#2C3532", "#4A3B22", "#41302A")
-        else listOf("#E9C9A8", "#D7B98F", "#CFD9B8", "#E8BFAE", "#D9C6A5", "#C9D5C4", "#E6CFA0", "#DDB9A4")
+        val p = if (dark) listOf("#2B2A55", "#1F3350", "#47304A", "#4A3A2C", "#352C5C", "#253A5C", "#4B2F35", "#2A3247")
+        else listOf("#DCD7F7", "#CFE0F0", "#F3D6E3", "#F2DFC4", "#E4DDF5", "#D6E3EE", "#F5D9D0", "#E6E1D5")
         val i = kotlin.math.abs(seed.hashCode()) % p.size
         return p[i] to p[(i + 3) % p.size]
     }
@@ -36,7 +36,7 @@ object Palette {
 private fun v(name: String) = "var(--$name)"
 
 object S : StyleSheet() {
-    private const val SANS = "Roboto, \"Segoe UI\", system-ui, -apple-system, sans-serif"
+    private const val SANS = "Archivo, Roboto, \"Segoe UI\", system-ui, -apple-system, sans-serif"
 
     init {
         ":root" style { Palette.light.forEach { (k, c) -> property("--$k", c) } }
@@ -64,16 +64,16 @@ object S : StyleSheet() {
         property("color", v("accent")); property("margin-bottom", "18px"); property("text-decoration", "none")
     }
     val logoName by style {
-        property("font-family", "Poppins, $SANS"); property("font-weight", "700"); property("font-size", "15px"); property("color", v("text"))
+        property("font-family", "\"DM Serif Display\", Georgia, serif"); property("font-weight", "400"); property("font-size", "18px"); property("color", v("text"))
         property("margin-top", "4px")
     }
     val logoSub by style {
-        property("font-family", "Poppins, $SANS"); property("font-weight", "300"); property("font-size", "9px"); property("letter-spacing", "3px")
+        property("font-family", "\"DM Mono\", monospace"); property("font-weight", "500"); property("font-size", "9px"); property("letter-spacing", "3px")
         property("color", v("accent"))
     }
     val navItem by style {
         property("display", "flex"); property("flex-direction", "column"); property("align-items", "center"); property("gap", "6px")
-        property("width", "92px"); property("padding", "12px 4px"); property("border-radius", "18px"); property("color", v("text2"))
+        property("width", "92px"); property("padding", "12px 4px"); property("border-radius", "10px"); property("color", v("text2"))
         property("font-size", "14px"); property("text-decoration", "none"); property("cursor", "pointer"); property("text-align", "center")
         self + hover style { property("background", v("surface2")) }
     }
@@ -102,7 +102,7 @@ object S : StyleSheet() {
         property("font-weight", "700"); property("margin", "0 0 12px")
     }
     val card by style {
-        property("background", v("surface")); property("border-radius", "22px"); property("padding", "22px")
+        property("background", v("surface")); property("border-radius", "14px"); property("padding", "22px"); property("border", "1px solid ${v("surface2")}")
         property("box-shadow", "0 2px 6px ${v("shadow")}"); property("margin-bottom", "18px")
     }
     val muted by style { property("color", v("text2")); property("font-size", "14px") }
@@ -111,7 +111,7 @@ object S : StyleSheet() {
     // ---- boutons
     val btn by style {
         property("display", "inline-flex"); property("align-items", "center"); property("justify-content", "center"); property("gap", "8px")
-        property("height", "48px"); property("padding", "0 22px"); property("border-radius", "999px"); property("border", "none")
+        property("height", "48px"); property("padding", "0 22px"); property("border-radius", "10px"); property("border", "none")
         property("background", v("surface2")); property("color", v("text")); property("font-weight", "600"); property("font-size", "16px")
         property("cursor", "pointer"); property("white-space", "nowrap"); property("text-decoration", "none")
         self + hover style { property("filter", "brightness(0.96)") }
@@ -146,7 +146,7 @@ object S : StyleSheet() {
     val row by style { property("display", "flex"); property("gap", "10px"); property("align-items", "center"); property("flex-wrap", "wrap") }
     val grow by style { property("flex", "1") }
     val search by style {
-        property("background", v("surface")); property("border-radius", "999px"); property("height", "60px"); property("padding", "0 24px")
+        property("background", v("surface")); property("border-radius", "12px"); property("height", "60px"); property("padding", "0 24px")
         property("display", "flex"); property("align-items", "center"); property("gap", "12px"); property("box-shadow", "0 2px 6px ${v("shadow")}")
         property("color", v("text2")); property("margin-bottom", "22px")
     }
@@ -183,7 +183,7 @@ object S : StyleSheet() {
         property("display", "grid"); property("gap", "18px"); property("grid-template-columns", "repeat(auto-fill, minmax(240px, 1fr))")
     }
     val tile by style {
-        property("background", v("surface")); property("border-radius", "18px"); property("overflow", "hidden"); property("cursor", "pointer")
+        property("background", v("surface")); property("border-radius", "14px"); property("overflow", "hidden"); property("cursor", "pointer")
         property("box-shadow", "0 2px 6px ${v("shadow")}"); property("display", "flex"); property("flex-direction", "column")
         property("text-decoration", "none"); property("color", "inherit")
         self + hover style { property("transform", "translateY(-2px)") }
@@ -191,7 +191,7 @@ object S : StyleSheet() {
     val tileImage by style {
         property("height", "150px"); property("background-size", "cover"); property("background-position", "center")
         property("display", "flex"); property("align-items", "center"); property("justify-content", "center")
-        property("font-family", "\"DM Serif Display\", Georgia, serif"); property("font-size", "46px"); property("color", "rgba(70,45,25,0.35)")
+        property("font-family", "\"DM Serif Display\", Georgia, serif"); property("font-size", "46px"); property("color", "rgba(27,29,34,0.30)")
     }
     val tileBody by style { property("padding", "14px 16px 16px"); property("display", "flex"); property("flex-direction", "column"); property("gap", "6px") }
     val tileTitle by style { property("font-weight", "700"); property("font-size", "18px"); property("line-height", "1.25") }
@@ -209,7 +209,7 @@ object S : StyleSheet() {
     val photo by style {
         property("height", "200px"); property("border-radius", "16px"); property("background-size", "cover"); property("background-position", "center")
         property("display", "flex"); property("align-items", "center"); property("justify-content", "center"); property("margin-bottom", "12px")
-        property("font-family", "\"DM Serif Display\", Georgia, serif"); property("font-size", "60px"); property("color", "rgba(70,45,25,0.35)")
+        property("font-family", "\"DM Serif Display\", Georgia, serif"); property("font-size", "60px"); property("color", "rgba(27,29,34,0.30)")
     }
     val section by style {
         property("border", "1.5px dashed ${v("stroke")}"); property("border-radius", "18px"); property("padding", "14px"); property("margin-bottom", "14px")

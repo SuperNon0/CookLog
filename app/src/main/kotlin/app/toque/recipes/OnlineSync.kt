@@ -10,8 +10,10 @@ import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.json.obj
 import app.toque.core.json.str
+import app.toque.core.recipes.HostCheck
 import app.toque.core.recipes.McOnline
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.SyncProblem
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -42,7 +44,7 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
             return finish(run(progress))
         } catch (e: Exception) {
             log.crash("synchro", e)
-            return finish(LidlSync.Report(false, tr("Synchronisation impossible : %s", e.message ?: e.toString())))
+            return finish(LidlSync.Report(false, explain(e)))
         } finally {
             running.set(false)
         }
@@ -65,7 +67,7 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
             val p = try {
                 McOnline.parsePage(get(McOnline.listUrl(page, device), language))
             } catch (e: IOException) {
-                return LidlSync.Report(false, tr("Serveur de recettes injoignable : %s", e.message ?: e.toString()))
+                return LidlSync.Report(false, explain(e))
             }
             pages = p.totalPages.coerceIn(1, 1000)
             entries += p.entries
@@ -83,11 +85,11 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         val todoIds = todo.map { it.apiId }.toHashSet()
         val rescored = ArrayList<Recipe>()
         for (e in entries) {
-            val key = e.apiId.toString()
-            if (e.apiId in todoIds || index[key] == e.stamp) continue
+            val id = e.apiId.toString()
+            if (e.apiId in todoIds || index[id] == e.stamp) continue
             val r = repo.get(McOnline.toqueId(e.apiId)) ?: continue
             rescored += McOnline.withScore(r, e)
-            index[key] = e.stamp
+            index[id] = e.stamp
             if (rescored.size >= 100) save(rescored, index, key)
         }
         save(rescored, index, key)
@@ -95,7 +97,9 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         var failures = 0
         var inARow = 0
         for ((i, e) in todo.withIndex()) {
-            progress(tr("Recettes : %d / %d", i + 1, todo.size))
+            progress(tr("Recettes : %d / %d", i + 1, todo.size) + left(todo.size - i))
+            // Les premières recettes sont là tout de suite : la première synchro dure, et rien n'apparaissait avant la fin.
+            if (i == 25 || i > 0 && i % 300 == 0) repo.refreshLater()
             try {
                 val r = McOnline.parseRecipe(get(McOnline.recipeUrl(e.apiId), language))
                 if (r != null) batch += r
@@ -107,8 +111,13 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
                 log.write("synchro", "recette ${e.apiId} : ${ex.message}")
                 if (inARow >= 5) {
                     save(batch, index, key)
-                    return LidlSync.Report(false, tr("Serveur de recettes injoignable : %s", ex.message ?: ex.toString()))
+                    repo.refreshLater()
+                    return LidlSync.Report(false, explain(ex))
                 }
+            } catch (ex: RuntimeException) {
+                // Une fiche mal écrite sur le site ne doit pas arrêter toute la synchro.
+                failures++
+                log.write("synchro", "recette ${e.apiId} illisible : $ex")
             }
             if (batch.size >= 25) save(batch, index, key)
             pause(250)
@@ -130,6 +139,26 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         val note = if (failures > 0) " " + tr("(%d en échec, réessayées à la prochaine synchro)", failures) else ""
         return LidlSync.Report(true, tr("%d recettes Lidl à jour", n) + note, n)
     }
+
+    /** La cause en clair pour l'écran ; le détail technique va au journal. */
+    private fun explain(e: Exception): String {
+        log.write("synchro", "échec : ${generateSequence<Throwable>(e) { it.cause }.take(4).joinToString(" < ")}")
+        val online = connected()
+        val network = e is IOException && e !is SyncProblem.HttpStatus
+        val check = if (online && network) HostCheck.run(URL(McOnline.API).host).also { log.write("synchro", "essai de ${URL(McOnline.API).host} : ${it.text}") } else null
+        return SyncProblem.explain(e, System.currentTimeMillis(), online, check)
+    }
+
+    private fun connected(): Boolean = try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        @Suppress("DEPRECATION")
+        cm.activeNetworkInfo?.isConnected == true
+    } catch (_: Exception) {
+        true
+    }
+
+    /** Temps restant, en gros : une fiche prend environ une demi-seconde. */
+    private fun left(recipes: Int): String = if (recipes < 120) "" else " · " + tr("encore %d min environ", (recipes + 119) / 120)
 
     private fun save(batch: MutableList<Recipe>, index: Map<String, String>, language: String) {
         if (batch.isNotEmpty()) repo.upsertAll(ArrayList(batch), rebuild = false)
@@ -198,7 +227,7 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
                     pause(5_000L * attempt)
                     continue
                 }
-                if (code != 200) throw IOException(tr("réponse %d du serveur", code))
+                if (code != 200) throw SyncProblem.HttpStatus(code, tr("réponse %d du serveur", code))
                 c.inputStream.use { input ->
                     val out = ByteArrayOutputStream()
                     val buf = ByteArray(16 * 1024)
@@ -210,6 +239,11 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
                     }
                     return out.toByteArray()
                 }
+            } catch (e: IOException) {
+                // Coupure passagère du Wi-Fi ou du site : deux autres essais avant de renoncer.
+                if (e is SyncProblem.HttpStatus || e is javax.net.ssl.SSLException || attempt >= 3) throw e
+                log.write("synchro", "essai $attempt : $e")
+                pause(3_000L * attempt)
             } finally {
                 c.disconnect()
             }

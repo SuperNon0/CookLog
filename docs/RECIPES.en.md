@@ -9,8 +9,8 @@ is flagged "to check". They show up in a separate tab and are never erased by th
 The project ships no recipes and does not explain how to get them from any website: only use
 recipes you are allowed to copy (your own, your family's…).
 
-Recipes can be written directly in a browser with the [web recipe editor](#web-recipe-editor),
-or prepared as a `data.json` file and sent with ADB.
+To write your recipes, use RecipeLog (see below) or a `data.json` file sent over ADB. The robot's web
+recipe editor was removed in CookLog 1.9.0; recipes already written are kept.
 
 ## The `data.json` file format
 
@@ -53,20 +53,26 @@ range becomes the shortest duration; a setting without a duration is left "to se
 ### Monsieur Cuisine settings and weighing (optional)
 
 Instead of a Thermomix setting in the text, a step can carry the Monsieur Cuisine setting itself,
-in a `machine` field, or a weighing, in a `weigh` field. This is what the web editor writes:
+in a `machine` field, a weighing, in a `weigh` field, or a timer without the
+robot, in a `timer` field. For example:
 
 ```json
 {"@type": "HowToStep", "text": "Cook the rice.", "machine": {"program": "manuel", "seconds": 1200, "speed": 1, "tempC": 100, "reverse": true}},
-{"@type": "HowToStep", "text": "Add the rice.", "weigh": {"label": "rice", "grams": 300}}
+{"@type": "HowToStep", "text": "Add the rice.", "weigh": {"label": "rice", "grams": 300}},
+{"@type": "HowToStep", "text": "Let it rest.", "timer": {"seconds": 900}}
 ```
 
 - `program`: `manuel`, `petrir`, `vapeur`, `rissoler`, `turbo`, and on the Smart `mixer`,
-  `smoothie`, `sous-vide`, `mijoter`, `fermenter`.
+  `smoothie`, `sous-vide`, `mijoter`, `fermenter`, `bouilloire` (heat water), `riz` (rice), `oeufs` (eggs).
 - `seconds`: one exact duration (no range). `tempC`: 0 (no heating) or 40 to 130 °C in steps of 5
   for manual cooking; the Smart programs have their own range (steam is always 120 °C).
 - `speed`: 1 to 10 in manual cooking, 3 at most when heating or in reverse, 4 with the whisk
   (`"accessory": "whisk"`), and 10 min at most above speed 6. `pulses`: turbo pulses (1 to 20).
+- `preheat` (steam only): `true` for 10 min of preheating before the duration, `false` to start right
+  away. Without this field, the app asks when starting.
 - `weigh.grams`: 1 to 5000 g. The app shows the scale at that step.
+- `timer.seconds`: 1 s to 24 h. The robot rings at the end, motor and heating off. A step has at most
+  one of `machine`, `weigh` and `timer`.
 
 A setting the robot would refuse is marked "to check" at import.
 
@@ -88,42 +94,24 @@ app). To update, send the file again: recipes are replaced, favorites kept.
 **Always read the "to check" steps before starting them**: the conversion respects the Smart's
 safety limits, but a Thermomix and a Monsieur Cuisine do not behave exactly the same.
 
-## Web recipe editor
+## Recipes from your RecipeLog site
 
-The app can serve a recipe editor on the local network, to write recipes from a computer, tablet or
-phone instead of preparing `data.json` by hand.
+The **RecipeLog** tab shows the recipes in the "CookLog" folder of your RecipeLog site (with its
+CookLog module turned on). The robot keeps a copy: they work offline.
 
-1. On the robot: **Settings**, **Recipe editor**, enable **Enable the editor on the local network**.
-   The app shows a QR code, the address (`http://<robot IP>:8080`) and an 8‑character access key
-   (for example `K7M4-Q9TX`).
-2. Scan the QR code with your phone: the page opens already signed in. Otherwise, open the address
-   in a browser on the same Wi-Fi network and enter the key (dashes, spaces and case don't matter).
-3. The list shows the recipes already written (including those imported earlier with `data.json`).
-   Create one or open one to edit it: details, ingredients (one per line), photo, and the steps,
-   grouped in optional parts. For each step, choose **Without the robot**, **With the robot** (the
-   Monsieur Cuisine program and its options: exact duration, temperature 40–130 °C in steps of 5,
-   speed 1–10, reverse, whisk, turbo pulses; values the robot would refuse cannot be picked) or
-   **Weigh** (ingredient and grams). Thermomix steps from an older `data.json` stay as **Free
-   text** and are still converted by the importer.
-   **Paste a recipe**: paste the text of a recipe found elsewhere (title, ingredients, steps). The
-   robot splits it and spots settings written the Thermomix way ("5 sec/vit. 5",
-   "20 min/100°C/sens inverse/vit. mijotage", "Varoma", "Pétrin/3 min", "Turbo/0.5 sec/3 fois";
-   French wording for now). The result opens as a new recipe, to review before saving. Only paste
-   recipes you have the right to use.
-   **Import from a link** (same page): paste a recipe's address, the robot downloads the page and
-   reads the title, ingredients, steps, category, times and author (the "recipe" format most sites
-   and blogs publish). For recipes written for the Thermomix (Cookomix, Yummix…) settings are
-   converted; for others the conversion is partial and you choose the settings yourself. Either
-   way, on import: "Mettre 100 g de farine" becomes a weighing, oven steps stay without the robot,
-   and "Thermomix" becomes "robot". Pages that need a login and local network addresses are
-   refused. The photo isn't fetched yet.
-4. The **On the robot** panel shows, while you type and in the app's language, what the importer
-   will make of each step, and which ones need checking or will be done manually.
-5. **Save**: the recipe is converted by the same importer as `data.json` and immediately appears in
-   the robot's **Thermomix** tab, **Editor** filter. Deleting it in the editor also removes it from the app.
+1. On the robot: **Settings**, **RecipeLog**, type your site's address, then **Link**.
+2. Scan the QR code with your phone, compare the code shown, then accept in RecipeLog. The QR code
+   works once, for 5 minutes, and does not contain the robot's key.
+3. The recipes arrive, then update every 15 min or with the button in the tab.
 
-The recipes are kept in the app's private storage (`files/editeur/data.json` and
-`files/editeur/images/`), in the same format as above. The editor only runs while it is enabled and
-is only meant for a trusted home network: there is no HTTPS, only the access key (**New key** in the
-settings changes it and disconnects the browsers; after 10 wrong keys access is blocked for a
-minute; a browser stays signed in for 30 days at most).
+Depending on the rights given to the robot in RecipeLog:
+
+* **Create and edit**: the **New** button, or the pencil on the recipe page. Offline, the draft stays
+  on the robot. If the recipe changed in RecipeLog in the meantime, the robot shows both versions and
+  you choose.
+* **Open on the robot**: the recipe opens at its first step, with the chosen quantities. Nothing
+  starts: starting is always done on the robot. The request is refused while the robot is running.
+* **Robot status**: program, time left and current step are sent to RecipeLog.
+
+The robot only accepts HTTPS and sends its key to that site only. **Unlink** deletes the key and keeps
+the recipes already received.

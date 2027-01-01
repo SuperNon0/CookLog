@@ -48,7 +48,7 @@ enum class RingColour(val rgb: Rgb?) {
             val st = s.state
             return when {
                 s.hasFault -> RED
-                st == JobState.PAUSED && s.pauseReason == PauseReason.SAFETY.name -> RED
+                st == JobState.PAUSED && (s.pauseReason == PauseReason.SAFETY.name || s.pauseReason == PauseReason.PREHEAT.name) -> RED
                 st == JobState.PAUSED -> ORANGE
                 // Terminé, arrêté à la main ou annulé : tant que la barre du bas le montre avec « OK ».
                 st == JobState.FINISHED || st == JobState.ABORTED -> GREEN

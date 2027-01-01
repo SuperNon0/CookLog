@@ -52,7 +52,7 @@ class ServerTest {
                 sections = listOf(EditorSection(steps = listOf(EditorStep("Mixer", machine = Machine(Program.MANUAL, 1200, 8))))),
             )
             val preview = client.post("/api/preview") { header("X-Code", "ABCDEFGH"); contentType(ContentType.Application.Json); setBody(json(recipe)) }.bodyAsText()
-            // 20 min à vitesse 8 : plus de 15 min au-delà de la vitesse 6.
+            // 20 min à vitesse 8 : plus de 10 min au-delà de la vitesse 6.
             assertTrue(preview, preview.contains("\"review\":true") && preview.contains("Durée maximale"))
 
             val saved = client.post("/api/recipes") { header("X-Code", "ABCDEFGH"); contentType(ContentType.Application.Json); setBody(json(recipe)) }

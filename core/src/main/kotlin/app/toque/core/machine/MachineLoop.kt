@@ -82,6 +82,13 @@ class MachineLoop(
                 closeTransport(t, tr("écriture impossible"))
             }
         }
+        publish()
+    }
+
+    private var shownWeightG = 0
+
+    private fun publish() {
+        shownWeightG = controller.weightG
         onSnapshot(controller.snapshot())
     }
 
@@ -126,7 +133,12 @@ class MachineLoop(
                 if (n == 0) continue
                 val copy = buffer.copyOf(n)
                 exec.execute {
-                    if (transport === t) controller.onBytes(copy, n)
+                    if (transport === t) {
+                        controller.onBytes(copy, n)
+                        // Un nouveau poids part tout de suite, sans attendre la période suivante
+                        // (200 ms sur le Smart) : la balance suit la main. Rien n'est émis vers la base.
+                        if (controller.weightG != shownWeightG) publish()
+                    }
                 }
             }
         } catch (e: IOException) {

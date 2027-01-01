@@ -12,9 +12,13 @@ object Rules {
     const val MAX_SPEED_WHISK = 4
     /** Au-delà de cette vitesse, [MAX_SECONDS_HIGH_SPEED] au plus. */
     const val HIGH_SPEED = 6
-    const val MAX_SECONDS_HIGH_SPEED = 15 * 60
+    const val MAX_SECONDS_HIGH_SPEED = 10 * 60
     const val MAX_PULSES = 20
     const val MAX_GRAMS = 5000
+    /** Minuteur d'une étape sans le robot : 1 s à 24 h. */
+    const val MAX_TIMER = 24 * 3600
+    /** Préchauffage de la vapeur, en minutes, avant la durée de l'étape. */
+    const val PREHEAT_MINUTES = 10
 
     /** Températures de la cuisson manuelle : 40 à 130 °C de 5 en 5. */
     val TEMPERATURES = (40..130 step 5).toList()
@@ -33,15 +37,25 @@ object Rules {
         Program.STEAM -> Spec(1, 99 * 60, 1, 20 * 60)
         Program.TOAST -> Spec(1, 14 * 60, 1, 7 * 60, 40, 130, 5, 130)
         Program.TURBO -> Spec(0, 0, 0, 0)
-        Program.PUREE -> Spec(5, 180, 5, 30)
-        Program.SMOOTHIE -> Spec(10, 180, 5, 60)
+        Program.PUREE -> Spec(5, 120, 5, 30)
+        Program.SMOOTHIE -> Spec(10, 120, 5, 60)
         Program.SOUS_VIDE -> Spec(60, 12 * 3600, 60, 3600, 40, 85, 1, 60)
-        Program.SLOW_COOK -> Spec(60, 8 * 3600, 60, 2 * 3600, 60, 100, 5, 90)
-        Program.FERMENT -> Spec(60, 12 * 3600, 60, 8 * 3600, 30, 50, 1, 40)
+        Program.SLOW_COOK -> Spec(60, 8 * 3600, 60, 2 * 3600, 60, 95, 5, 90)
+        Program.FERMENT -> Spec(60, 12 * 3600, 60, 8 * 3600, 37, 50, 1, 40)
+        Program.KETTLE -> Spec(60, 30 * 60, 60, 15 * 60, 40, 100, 5, 100)
+        Program.RICE -> Spec(60, 40 * 60, 60, 30 * 60, 100, 100, 0, 100)
+        Program.EGGS -> Spec(5 * 60, 20 * 60, 60, 8 * 60, 130, 130, 0, 130)
     }
 
-    /** Température fixée par le programme (vapeur), 0 sinon. */
-    fun fixedTemperature(p: Program): Int = if (p == Program.STEAM) 120 else 0
+    /** Température fixée par le programme (vapeur, riz, œufs), 0 sinon. */
+    fun fixedTemperature(p: Program): Int = when (p) {
+        Program.STEAM -> 120
+        Program.RICE -> 100
+        Program.EGGS -> 130
+        else -> 0
+    }
+
+    fun timerOk(t: Timer): Boolean = t.seconds in 1..MAX_TIMER
 
     /** Vitesse la plus haute permise en cuisson manuelle avec ces réglages. */
     fun maxSpeed(m: Machine): Int {
@@ -99,7 +113,7 @@ object Rules {
                     s.stepC == 0 -> 0
                     else -> nearest(m.tempC.takeIf { it > 0 } ?: s.defaultC, s.temperatures)
                 }
-                Machine(m.program, m.seconds, 0, t)
+                Machine(m.program, m.seconds, 0, t, preheat = if (m.program == Program.STEAM) m.preheat else null)
             }
         }
     }

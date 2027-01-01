@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Sons Camybrith Cooking, synthétisés (aucun échantillon externe) : WAV 22 050 Hz, 16 bits, mono.
-Usage : sons.py dossier_de_sortie"""
-import sys, wave
+Usage : sons.py dossier_de_sortie
+Les séries au choix dans les réglages (bois, cristal, retro) vont dans des sous-dossiers :
+sons.py --series dossier_de_sortie"""
+import os, sys, wave
 import numpy as np
 
 SR = 22050
@@ -18,6 +20,14 @@ def note(freq, dur, kind='marimba', vol=1.0):
     elif kind == 'alerte':     # carré adouci
         y = np.tanh(3 * np.sin(2 * np.pi * freq * t)) * 0.6
         y *= np.minimum(1, (dur - t) * 30)
+    elif kind == 'bois':       # lame de bois : très court, un partiel haut qui claque
+        y = np.sin(2 * np.pi * freq * t) * np.exp(-t * 13) + 0.5 * np.sin(2 * np.pi * freq * 3.93 * t) * np.exp(-t * 45)
+    elif kind == 'verre':      # verre frotté : battement léger, longue traîne
+        y = (np.sin(2 * np.pi * freq * t) + 0.6 * np.sin(2 * np.pi * freq * 1.004 * t)) * np.exp(-t * 3) \
+            + 0.25 * np.sin(2 * np.pi * freq * 3.01 * t) * np.exp(-t * 7)
+    elif kind == 'puce':       # onde carrée limitée aux premiers harmoniques : jeu vidéo ancien, sans crissement
+        y = sum(np.sin(2 * np.pi * freq * k * t) / k for k in (1, 3, 5, 7) if freq * k < SR * 0.45)
+        y *= np.minimum(1, np.maximum(0, dur - t) * 60) * np.exp(-t * 2.5)
     else:
         raise ValueError(kind)
     attack = np.minimum(1, t * 400)
@@ -70,5 +80,31 @@ def main(out):
         write(f'{out}/{name}.wav', finish(np.asarray(y, dtype=float), db))
         print(name)
 
+def serie(kind, long):
+    """Les neuf sons d'une série : mêmes rôles que ceux de l'appli, autres mélodies. [long] étire les tenues."""
+    def n(f, d, v=1.0): return note(f, d * long, kind, v)
+    def seq(notes, pas, d, fin): return mix([(i * pas, n(f, d)) for i, f in enumerate(notes)] , len(notes) * pas + fin)
+    return {
+        'demarrage': (seq([G5 / 2, C5, E5, G5, C6], 0.13, 0.7, 0.7 * long), -3),
+        'debut': (seq([E5, A5], 0.11, 0.3, 0.3), -6),
+        'fin': (mix([(b + i * 0.2, n(f, 0.8)) for b in (0.0, 1.15) for i, f in enumerate([G5, C6, E6, C6])], 2.7), -3),
+        'recette': (seq([C5, E5, G5, E5, G5, C6], 0.12, 0.6, 0.7 * long), -3),
+        # L'alerte reste insistante dans toutes les séries.
+        'alerte': (mix([(k * 0.32 + j * 0.15, note(f, 0.15, 'puce' if kind == 'puce' else 'alerte', 0.8) + n(f, 0.15 / long)[:int(SR * 0.15)])
+                        for k in range(4) for j, f in enumerate([B5, F5])], 1.4), -4),
+        'pause': (seq([G5, D5], 0.13, 0.35, 0.35), -8),
+        'appui': (note(C6 * 1.5, 0.05, kind) * np.exp(-np.arange(int(SR * 0.05)) / SR * 70), -16),
+        'pesee': (seq([C6, G6], 0.09, 0.5, 0.5), -6),
+        'trop': (seq([E5, E5, C5], 0.12, 0.3, 0.35), -6),
+    }
+
+def series(out):
+    for nom, kind, long in (('bois', 'bois', 1.0), ('cristal', 'verre', 1.5), ('retro', 'puce', 0.45)):
+        os.makedirs(f'{out}/{nom}', exist_ok=True)
+        for name, (y, db) in serie(kind, long).items():
+            write(f'{out}/{nom}/{name}.wav', finish(np.asarray(y, dtype=float), db))
+        print(nom)
+
 if __name__ == '__main__':
-    main(sys.argv[1])
+    if sys.argv[1] == '--series': series(sys.argv[2])
+    else: main(sys.argv[1])

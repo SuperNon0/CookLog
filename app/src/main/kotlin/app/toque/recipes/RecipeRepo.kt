@@ -12,6 +12,7 @@ import app.toque.core.json.int
 import app.toque.core.json.list
 import app.toque.core.json.obj
 import app.toque.core.json.str
+import app.toque.core.recipelog.RlRecipes
 import app.toque.core.recipes.Cookidoo
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeCodec
@@ -292,8 +293,8 @@ class RecipeRepo(private val context: Context) {
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
-            // Les recettes importées d'ailleurs (Thermomix…) ne font pas partie du catalogue Lidl.
-            db.delete("recipes", "id NOT LIKE ?", arrayOf(Cookidoo.ID_PREFIX + "%"))
+            // Les recettes venues d'ailleurs (Thermomix, RecipeLog…) ne font pas partie du catalogue Lidl.
+            db.delete("recipes", "id NOT LIKE ? AND id NOT LIKE ?", arrayOf(Cookidoo.ID_PREFIX + "%", RlRecipes.ID_PREFIX + "%"))
             val now = System.currentTimeMillis()
             for (r in recipes) {
                 val v = ContentValues()
@@ -381,6 +382,9 @@ class RecipeRepo(private val context: Context) {
             if (rebuild) rebuild()
         }.get()
     }
+
+    /** Comme [refresh], sans attendre : refaire l'index prend plusieurs secondes sur le robot. */
+    fun refreshLater() = exec.execute { rebuild() }
 
     /** Recharge l'index de recherche (après des mises à jour sans [rebuild]). */
     fun refresh() {

@@ -255,6 +255,9 @@ data class WeighTarget(
     val unit: QtyUnit,
     val info: IngredientInfo?,
 ) {
+    /** Trop lourd pour la balance : à peser en plusieurs fois. */
+    val tooHeavy: Boolean get() = grams > Weighing.MAX_GRAMS
+
     val density: Double get() = if (unit.volume) info?.density ?: 1.0 else 1.0
 
     /** Valeur à afficher pour un poids mesuré, dans l'unité de la recette. */
@@ -278,15 +281,18 @@ data class WeighTarget(
 }
 
 object Quantities {
-    private val number = "(\\d+(?:[.,]\\d+)?|\\d+\\s?/\\s?\\d+|½|¼|¾)"
-    private val unit = "(kilogrammes?|kilos?|kg|grammes?|gr|g|millilitres?|ml|centilitres?|cl|décilitres?|decilitres?|dl|litres?|l)"
+    /** Au-delà, ce n'est plus une quantité à mettre dans le bol. Entre 5 et 50 kg, la pesée est signalée. */
+    private const val MAX_READ = 50_000
+
+    internal const val number = "(\\d+(?:[.,]\\d+)?|\\d+\\s?/\\s?\\d+|½|¼|¾)"
+    internal const val unit = "(kilogrammes?|kilos?|kg|grammes?|gr|g|millilitres?|ml|centilitres?|cl|décilitres?|decilitres?|dl|litres?|l)"
     private val stops = "(?:\\s+(?:et|puis|dans|sans|avec|pendant|au|aux|à|a|en|jusqu|pour|par|sur|ou|sauf|que|qui|ainsi|afin)\\b|[,.;:!?()\\n]|$)"
     private val pattern = Regex(
         "(?<![\\w,.])$number\\s*$unit(?![\\w])\\s*(?:de\\s+|d['’]\\s*|du\\s+|des\\s+)?([^,.;:!?()\\n]*?)(?=$stops)",
         RegexOption.IGNORE_CASE,
     )
 
-    private fun parseNumber(s: String): Double? {
+    internal fun parseNumber(s: String): Double? {
         val t = s.replace(" ", "")
         return when {
             t == "½" -> 0.5
@@ -326,7 +332,7 @@ object Quantities {
             val info = Ingredients.lookup(label)
             out += WeighTarget.of(label, amount, u, info)
         }
-        return out.filter { it.grams in 1..5000 }
+        return out.filter { it.grams in 1..MAX_READ }
     }
 
     private val skip = setOf("de", "du", "des", "d", "la", "le", "les", "l", "un", "une", "et", "a", "au", "aux", "en",
@@ -345,7 +351,7 @@ object Quantities {
         val a = amount(ing.qty) ?: return@mapNotNull null
         if (a <= 0) return@mapNotNull null
         val t = WeighTarget.of(ing.name, a, u, Ingredients.lookup(ing.name))
-        if (t.grams in 1..5000) ing to t else null
+        if (t.grams in 1..MAX_READ) ing to t else null
     }
 
     /** Mots qui désignent l'ingrédient dans une étape (« huile neutre » → huile). */
@@ -374,6 +380,9 @@ object Quantities {
 enum class WeighState { TODO, NEAR, OK, OVER }
 
 object Weighing {
+    /** Plus grand poids que la balance du robot mesure. */
+    const val MAX_GRAMS = 5000
+
     /** Écart toléré autour de la cible : 3 % ou 5 g, le plus grand des deux, sans dépasser 40 % de la cible. */
     fun tolerance(target: Int): Int = min(max(5, (target * 0.03).roundToInt()), max(1, (target * 0.4).roundToInt()))
 

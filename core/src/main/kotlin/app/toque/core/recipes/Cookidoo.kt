@@ -7,6 +7,7 @@ import app.toque.core.json.str
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.Limits
 import app.toque.core.machine.TemperatureTable
+import app.toque.core.smart.SmartProgram
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -150,14 +151,16 @@ object Cookidoo {
     /** Début de la note d'une étape à régler à la main, dans la langue de l'appli. */
     val MANUAL_MARK: String get() = tr("À régler à la main")
 
-    /** Étape au format du Monsieur Cuisine (champs « machine » et « weigh »), null sinon. */
+    /** Étape au format du Monsieur Cuisine (champs « machine », « weigh » et « timer »), null sinon. */
     fun nativeStep(o: Map<String, Any?>): Step? {
         val mc = (o["machine"] as? Map<*, *>)?.let { RecipeCodec.parseMachine(it.obj()) }
         val w = (o["weigh"] as? Map<*, *>)?.let { RecipeCodec.parseWeigh(it.obj()) }
-        if (mc == null && w == null) return null
+        val timer = if (mc == null && w == null) (o["timer"] as? Map<*, *>)?.let { RecipeCodec.parseTimer(it.obj()) } else null
+        if (mc == null && w == null && timer == null) return null
         var text = clean(o.str("text").orEmpty())
         if (text.isEmpty() && w != null) text = if (w.label.isEmpty()) tr("Peser %d g", w.grams) else tr("Peser %d g de %s", w.grams, w.label)
-        return Step(text, mc, w, needsReview = mc != null && mc.violations().isNotEmpty())
+        if (text.isEmpty() && timer != null) text = tr("Minuteur : %s", timer.summary)
+        return Step(text, mc, w, needsReview = mc != null && mc.violations().isNotEmpty(), timer = timer)
     }
 
     /** Un paragraphe Thermomix peut contenir plusieurs réglages : une étape Toque par réglage. */
@@ -318,10 +321,10 @@ object Cookidoo {
             return result(listOf(StepMachine(StepProgram.KNEAD, chosen)), tr("Malaxer %s", fmt(chosen)) + rangeNote)
         }
 
-        // Mode mixage du TM6 : programme Mixer du Smart (5 s à 3 min).
+        // Mode mixage du TM6 : programme Mixer du Smart (5 s à 2 min).
         if (blend) {
             changes += tr("programme Mixer du Smart")
-            val s = ((chosen + 4) / 5 * 5).coerceIn(5, 180)
+            val s = ((chosen + 4) / 5 * 5).coerceIn(5, SmartProgram.PUREE.maxS)
             if (s != chosen) changes += tr("durée %s", fmt(s))
             return result(listOf(StepMachine(StepProgram.PUREE, s)), tr("Mixer %s", fmt(s)) + rangeNote)
         }
@@ -410,7 +413,7 @@ object Cookidoo {
 
     private val UNITS = listOf(
         "c. à soupe", "c. à café", "c.à.s.", "c.à.c.", "cuil. à soupe", "cuil. à café",
-        "kg", "g", "ml", "cl", "dl", "l", "pincées", "pincée", "gousses", "gousse", "brins", "brin",
+        "kg", "g", "ml", "cl", "dl", "l", "L", "cc", "cs", "pièces", "pièce", "pincées", "pincée", "gousses", "gousse", "brins", "brin",
         "tranches", "tranche", "feuilles", "feuille", "boîtes", "boîte", "sachets", "sachet", "filet", "noix", "botte",
     )
 

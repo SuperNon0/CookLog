@@ -12,6 +12,7 @@ import app.toque.core.recipes.IngredientInfo
 import app.toque.core.recipes.Ingredients
 import app.toque.core.recipes.WeighState
 import app.toque.core.recipes.Weighing
+import app.toque.ui.Anim
 import app.toque.ui.Icon
 import app.toque.ui.LiquidGauge
 import app.toque.ui.MainActivity
@@ -39,6 +40,10 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
     private var kind = 0
     private var lastState: WeighState? = null
 
+    private companion object {
+        val PRESETS = intArrayOf(0, 100, 250, 500, 1000)
+    }
+
     private val choices: List<Pair<String, IngredientInfo?>> by lazy {
         listOf(
             tr("Autre") to null,
@@ -55,9 +60,9 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
         root.setPadding(Ui.u(24), Ui.u(2), Ui.u(22), Ui.u(16))
         val left = Ui.vertical(c)
         val row = Ui.horizontal(c, Gravity.BOTTOM)
-        value = Ui.text(c, "—", 150f, Ui.TEXT, Ui.THIN).apply { includeFontPadding = false }
+        value = Ui.text(c, "—", 150f, Ui.TEXT, Ui.CHIFFRE).apply { includeFontPadding = false }
         row.addView(value)
-        row.addView(Ui.text(c, "g", 50f, Ui.TEXT2, Ui.THIN), Ui.lp(Ui.WRAP, Ui.WRAP, l = 10, b = 16))
+        row.addView(Ui.text(c, "g", 50f, Ui.TEXT2, Ui.CHIFFRE), Ui.lp(Ui.WRAP, Ui.WRAP, l = 10, b = 16))
         left.addView(row)
         val info = Ui.horizontal(c)
         state = Ui.chip(c, "", Icon.Kind.SCALE, Ui.TEXT2, Ui.SURFACE2, 16f)
@@ -68,7 +73,7 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
         left.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
 
         val tHead = Ui.horizontal(c)
-        tHead.addView(Ui.label(c, tr("Poids à atteindre"), Ui.TEXT2, 12f), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        tHead.addView(Ui.label(c, tr("Poids à atteindre (molette)"), Ui.TEXT2, 12f), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         left.addView(tHead)
         val tRow = Ui.horizontal(c)
         targets = Ui.horizontal(c)
@@ -104,7 +109,7 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(18) })
 
         val card = FrameLayout(c)
-        card.background = Ui.round(Ui.SURFACE, 24f)
+        card.background = Ui.carte()
         Ui.lift(card)
         card.setPadding(Ui.u(22), Ui.u(20), Ui.u(12), Ui.u(20))
         gauge = LiquidGauge(c)
@@ -128,42 +133,56 @@ class ScaleScreen(a: MainActivity) : Screen(a) {
 
     /** Molette : 1 g par cran jusqu'à 100 g, 5 g jusqu'à 1 kg, 10 g au-delà (120 g en deux tours). */
     override fun onKnob(delta: Int): Boolean {
-        val step = when {
-            target < 100 || (target == 100 && delta < 0) -> 1
-            target < 1000 || (target == 1000 && delta < 0) -> 5
-            else -> 10
+        val sens = Integer.signum(delta)
+        var g = target
+        repeat(kotlin.math.abs(delta)) {
+            val step = when {
+                g < 100 || (g == 100 && sens < 0) -> 1
+                g < 1000 || (g == 1000 && sens < 0) -> 5
+                else -> 10
+            }
+            g = (g + sens * step).coerceIn(0, 5000)
         }
-        setTarget(target + delta * step)
+        val avant = target
+        target = g
+        lastState = null
+        // Les boutons ne sont refaits que si l'un d'eux s'allume ou s'éteint : l'écran suit la main.
+        if (avant in PRESETS || g in PRESETS) renderChoices() else renderTarget()
+        Anim.cran(targetValue, delta)
         return true
+    }
+
+    private fun renderTarget() {
+        targetValue.text = if (target == 0) "—" else "$target g"
+        gauge.targetGrams = target
+        gauge.targetLabel = "$target g"
+        gauge.halfLabel = "${target / 2} g"
+        onSnapshot(a.snapshot)
     }
 
     private fun renderChoices() {
         targets.removeAllViews()
-        for (g in intArrayOf(0, 100, 250, 500, 1000)) {
+        for (g in PRESETS) {
             val label = when (g) { 0 -> tr("Sans"); 1000 -> "1 kg"; else -> "$g g" }
             targets.addView(Ui.toggleChip(c, label, target == g) { target = g; lastState = null; renderChoices() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))
         }
-        targetValue.text = if (target == 0) "—" else "$target g"
         kinds.removeAllViews()
         for ((i, ch) in choices.withIndex()) {
             val on = i == kind
             val chip = Ui.horizontal(c)
             chip.setPadding(Ui.u(12), 0, Ui.u(15), 0)
             chip.minimumHeight = Ui.u(40)
-            chip.background = Ui.pressable(if (on) Ui.round(Ui.TEXT, 20f) else Ui.round(Ui.SURFACE, 20f, Ui.STROKE, 1.2f), 20f)
+            chip.background = Ui.pressable(if (on) Ui.round(Ui.ACCENT, 20f) else Ui.round(Ui.SURFACE, 20f, Ui.STROKE, 1.2f), 20f)
             val col = ch.second?.color ?: Ui.COOL
             chip.addView(View(c).apply { background = Ui.round(col, 7f, Ui.shade(col, 0.72f), 1.2f) },
                 LinearLayout.LayoutParams(Ui.u(14), Ui.u(14)).apply { rightMargin = Ui.u(7) })
-            chip.addView(Ui.text(c, ch.first, 15f, if (on) Ui.BG else Ui.TEXT, Ui.MEDIUM))
+            chip.addView(Ui.text(c, ch.first, 15f, if (on) Ui.ON_ACCENT else Ui.TEXT2, Ui.MEDIUM))
             chip.isClickable = true
             chip.tap { kind = i; renderChoices() }
             kinds.addView(chip, Ui.lp(Ui.WRAP, Ui.WRAP, r = 7))
         }
         gauge.fill = choices[kind].second?.color ?: Ui.COOL
-        gauge.targetGrams = target
-        gauge.targetLabel = "$target g"
-        gauge.halfLabel = "${target / 2} g"
-        onSnapshot(a.snapshot)
+        renderTarget()
     }
 
     override fun onSnapshot(s: Snapshot) {

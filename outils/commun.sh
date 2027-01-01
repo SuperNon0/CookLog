@@ -29,10 +29,13 @@ if [ -z "${IP:-}" ]; then
   echo "(adresse gardée dans outils/robot.conf)"
 fi
 
-A="$ADB -s $IP:5555"
+# « adb shell » lit le clavier : sans </dev/null, il avale ce que tu tapes, et sous « timeout »
+# (arrière-plan du terminal) il se met en pause. Tous les appels au robot passent donc par ici.
+robot() { "$ADB" -s "$IP:5555" "$@" </dev/null; }
+A=robot
 
 connecter() {
-  "$ADB" connect "$IP:5555" >/dev/null 2>&1
+  "$ADB" connect "$IP:5555" </dev/null >/dev/null 2>&1
   if ! $A shell true >/dev/null 2>&1; then
     echo "Le robot ne répond pas sur $IP:5555."
     echo "Vérifie qu'il est allumé, sur le même Wi-Fi que l'ordinateur, que le module « ADB Wi-Fi »"

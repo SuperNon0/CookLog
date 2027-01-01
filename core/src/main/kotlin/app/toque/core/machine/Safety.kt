@@ -74,7 +74,7 @@ object Limits {
     const val MAX_SPEED_REVERSE = 3
     const val MAX_SPEED_KNEAD = 4
     const val HOT_C = 60
-    const val MAX_MS_HIGH_SPEED = 15 * 60_000L    // vitesse > 6
+    const val MAX_MS_HIGH_SPEED = 10 * 60_000L    // vitesse > 6
     const val MAX_MS_DEFAULT = 99 * 60_000L
     const val MAX_MS_KNEAD = 120_000L
     const val MAX_MS_TOAST = 840_000L

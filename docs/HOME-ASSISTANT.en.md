@@ -93,7 +93,6 @@ type: custom:camybrith-card
 name: Camybrith Cooking                  # displayed name
 logo: /local/my-logo.png                 # your logo, copied into www
 theme: auto                              # auto, light or dark
-editor_url: http://ROBOT-IP:8080         # button to the robot's recipe editor
 actions:                                 # buttons for your other devices, not for the robot
   - name: Kitchen light
     entity: light.kitchen

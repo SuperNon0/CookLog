@@ -16,7 +16,7 @@
         android:name=".ToqueApp"
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
-        android:label="Camybrith Cooking"
+        android:label="CookLog"
         android:largeHeap="false"
         android:supportsRtl="false"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"

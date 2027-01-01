@@ -31,7 +31,9 @@ enum class JobState { STARTING, RUNNING, STOPPING, PAUSED, FINISHED, ABORTED }
 enum class PauseReason(private val fr: String) {
     USER(trKey("En pause")),
     LID(trKey("Couvercle ouvert")),
-    SAFETY(trKey("Interrompu par sécurité"));
+    SAFETY(trKey("Interrompu par sécurité")),
+    /** Sous-vide : la température demandée n'est pas atteinte à la fin du préchauffage. */
+    PREHEAT(trKey("Température pas atteinte"));
 
     val label: String get() = tr(fr)
 }
@@ -107,6 +109,7 @@ class MachineController(
     var latest: Telemetry? = null
         private set
     private var latestAtMs = Long.MIN_VALUE / 4
+    override val weightG: Int get() = latest?.weight ?: 0
     private var seq = 0L
 
     var link = LinkState.OFFLINE

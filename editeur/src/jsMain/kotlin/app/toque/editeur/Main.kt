@@ -85,7 +85,7 @@ fun main() {
             document.documentElement?.setAttribute("lang", info.language)
             app.applyTheme()
             WebI18n.texts = Api.strings().texts
-            document.title = tr("Éditeur de recettes") + " · Camybrith Cooking"
+            document.title = tr("Éditeur de recettes") + " · CookLog"
         } catch (_: Throwable) {
         }
         // QR code du robot : la clé arrive après « #k= » (jamais envoyée au serveur dans l'adresse).
@@ -120,8 +120,7 @@ private fun Shell(app: AppState) {
         Div({ classes(S.rail) }) {
             A(href = "#/", { classes(S.logo) }) {
                 Icon.Show(Icon.POT, 40)
-                Span({ classes(S.logoName) }) { Text("Camybrith") }
-                Span({ classes(S.logoSub) }) { Text("COOKING") }
+                Span({ classes(S.logoName) }) { Text("CookLog") }
             }
             A(href = "#/", {
                 classes(S.navItem)

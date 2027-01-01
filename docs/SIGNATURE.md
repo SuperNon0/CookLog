@@ -89,17 +89,20 @@ bash outils/cle_github.sh ~/cle-cooklog/cooklog.p12
 ```
 
 Le script vérifie la clé et le mot de passe sur place, puis les range dans les secrets de l'environnement
-`publication` du dépôt. GitHub les garde chiffrés, ne les montre plus, et ne les ouvre qu'à la branche `main`.
+`publication` du dépôt. GitHub les garde chiffrés, ne les montre plus, et ne les ouvre qu'à la branche `main`,
+après ta validation. Termine toujours par **Revoke** sur https://github.com/settings/applications, ligne
+« GitHub CLI » : sinon l'autorisation donnée au script reste ouverte.
 Garde tes deux copies : on ne peut pas récupérer la clé depuis GitHub.
 
 Ensuite, chaque fusion dans `main` qui change `versionName` publie une version (`.github/workflows/release.yml`) :
 
 - les applis sont fabriquées dans une première étape, qui n'a pas accès à la clé ;
-- la deuxième les signe (`outils/signer_github.sh`) et compare l'empreinte à `outils/empreinte_cle.txt` ;
+- la deuxième attend ta validation (page de l'exécution, **Review deployments**, **Approve and deploy**), puis
+  les signe (`outils/signer_github.sh`) et compare l'empreinte à `outils/empreinte_cle.txt` ;
 - secret absent, autre clé ou clé publique : tout s'arrête et rien n'est publié.
 
 Sur le robot : **Réglages**, **Mises à jour**, **Rechercher une mise à jour**. Android refuse toute version
 signée avec une autre clé. Depuis un ordinateur : `bash outils/telecharger.sh`, puis `bash outils/installer.sh`.
 
-Qui peut modifier `main` peut publier une version signée : protège bien ton compte GitHub (double
-authentification).
+Ne valide que si tu viens de fusionner une version. Ta validation protège la clé, pas ton compte : active
+la double authentification sur GitHub.

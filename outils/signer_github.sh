@@ -9,6 +9,7 @@ set +x
 DIST=$(realpath "$1"); VERSION=$2
 cd "$(dirname "$0")/.."
 stop() { echo "ARRÊT, rien n'est publié : $1"; exit 1; }
+[[ "$VERSION" =~ ^[0-9.]+$ ]] || stop "numéro de version refusé."
 P12=${COOKLOG_CLE_P12:-}; MDP=${COOKLOG_CLE_MDP:-}
 unset COOKLOG_CLE_P12 COOKLOG_CLE_MDP
 [ -n "$P12" ] || stop "le secret COOKLOG_CLE_P12 manque (outils/cle_github.sh le met en place)."

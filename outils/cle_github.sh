@@ -34,9 +34,10 @@ GH_CONFIG_DIR=$(mktemp -d); export GH_CONFIG_DIR
 trap 'rm -rf "$GH_CONFIG_DIR"' EXIT
 echo
 echo "Un code va s'afficher. Ouvre https://github.com/login/device sur ton PC ou ton téléphone,"
-echo "connecte-toi, tape le code et accepte. Ici, appuie sur Entrée quand on te le demande."
+echo "connecte-toi, tape le code et accepte. La suite se fait toute seule ici."
 echo
-BROWSER=true gh auth login --hostname github.com --git-protocol ssh --skip-ssh-key --web --insecure-storage || stop "connexion à GitHub impossible."
+# GH_PROMPT_DISABLED : gh affiche le code et attend, sans poser d'autres questions (clé SSH, git).
+GH_PROMPT_DISABLED=1 gh auth login --hostname github.com --git-protocol https --web --insecure-storage || stop "connexion à GitHub impossible."
 [ "$(gh api "repos/$DEPOT" --jq .permissions.admin)" = true ] || stop "ce compte GitHub n'administre pas $DEPOT."
 
 # 3. Environnement réservé à main, contrôlé avant d'y mettre quoi que ce soit.

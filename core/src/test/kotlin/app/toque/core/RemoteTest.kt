@@ -132,9 +132,9 @@ class RemoteTest {
     }
 
     @Test fun suggestionsIgnoreAccents() {
-        val known = listOf("Œufs", "Lait entier", "Crème", "Chocolat au lait").map { RlKnown(it) }
+        val known = listOf("Œufs", "Lait entier", "Crème", "Chocolat au lait", "Allaitante").map { RlKnown(it) }
         assertEquals(emptyList<RlKnown>(), RlIngredients.suggest("l", known))
-        assertEquals(listOf("Chocolat au lait", "Lait entier"), RlIngredients.suggest("LAIT", known).map { it.name })
+        assertEquals(listOf("Lait entier", "Chocolat au lait", "Allaitante"), RlIngredients.suggest("LAIT", known).map { it.name })
         assertEquals("Crème", RlIngredients.find(" creme", known)!!.name)
         assertEquals("Œufs", RlIngredients.find("oeufs", known)!!.name)
         assertEquals(1, RlIngredients.merge(known.take(1), listOf(RlKnown("oeufs", "pièce"))).size)

@@ -1093,7 +1093,7 @@
   "Autres actions": "More actions",
   "Transformer en intertitre": "Turn into a subheading",
   "Intertitre (ex. Pâte, Crème, Montage)": "Subheading (e.g. Dough, Cream, Assembly)",
-  "+ Nouvel ingrédient : il sera enregistré avec la recette.": "+ New ingredient: it will be saved with the recipe.",
+  "+ Nouvel ingrédient : il sera ajouté à RecipeLog avec la recette.": "+ New ingredient: it will be added to RecipeLog with the recipe.",
   "Quantité": "Quantity",
   "selon le goût": "to taste",
   "Unité": "Unit",

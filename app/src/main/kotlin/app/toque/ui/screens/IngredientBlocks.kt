@@ -126,7 +126,7 @@ class IngredientBlocks(private val a: MainActivity, start: List<RlItem>) {
         val box = block()
         val top = Ui.horizontal(a)
         top.addView(Ui.text(a, "$n", 14f, Ui.TEXT3, Ui.MONO).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(Ui.u(26), Ui.WRAP).apply { rightMargin = Ui.u(6) })
-        val fresh = Ui.text(a, tr("+ Nouvel ingrédient : il sera enregistré avec la recette."), 14f, Ui.ACCENT)
+        val fresh = Ui.text(a, tr("+ Nouvel ingrédient : il sera ajouté à RecipeLog avec la recette."), 14f, Ui.ACCENT)
         fresh.visibility = View.GONE
         val qty = Form.field(a, r.item.qty, tr("Quantité")).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789.,") }
         val taste = Ui.text(a, tr("selon le goût"), 16f, Ui.TEXT3)
@@ -156,7 +156,7 @@ class IngredientBlocks(private val a: MainActivity, start: List<RlItem>) {
         }
         watch(name) {
             r.item = r.item.edit(name = it)
-            fresh.visibility = if (it.trim().length >= 2 && known.isNotEmpty() && RlIngredients.find(it, known) == null) View.VISIBLE else View.GONE
+            fresh.visibility = if (it.trim().length >= 2 && known.isNotEmpty() && RlIngredients.suggest(it, known, 1).isEmpty()) View.VISIBLE else View.GONE
         }
         watch(qty) { r.item = r.item.edit(qty = it) }
         top.addView(name, LinearLayout.LayoutParams(0, Ui.u(46), 1f))

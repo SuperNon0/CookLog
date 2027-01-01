@@ -64,7 +64,7 @@ object RlState {
                 s.link == LinkState.LOST -> tr("Liaison perdue")
                 else -> null
             },
-            "appli" to linkedMapOf("version" to version),
+            "appli" to linkedMapOf("version" to version.take(20)),
             "quand" to iso(nowMs),
         )
     }

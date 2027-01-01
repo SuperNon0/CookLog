@@ -53,11 +53,20 @@ object RlIngredients {
     private val MARKS = Regex("\\p{Mn}+")
     fun plain(s: String): String = Normalizer.normalize(s.trim().lowercase().replace("œ", "oe").replace("æ", "ae"), Normalizer.Form.NFD).replace(MARKS, "")
 
-    /** Comme dans RecipeLog : dès deux lettres, dix noms au plus qui contiennent le texte, par ordre alphabétique. */
+    /**
+     * Comme dans RecipeLog : dès deux lettres, dix noms au plus. D'abord ceux qui commencent par le texte,
+     * puis ceux dont un mot commence ainsi, puis ceux qui le contiennent ; par ordre alphabétique à chaque fois.
+     */
     fun suggest(typed: String, known: List<RlKnown>, max: Int = 10): List<RlKnown> {
         val t = plain(typed)
         if (t.length < 2) return emptyList()
-        return known.filter { t in plain(it.name) }.sortedBy { plain(it.name) }.take(max)
+        fun rank(n: String): Int {
+            val at = n.indexOf(t)
+            if (at <= 0) return if (at == 0) 0 else 3
+            return if (Regex("[^\\p{L}\\p{N}]" + Regex.escape(t)).containsMatchIn(n)) 1 else 2
+        }
+        return known.map { it to plain(it.name) }.map { (k, n) -> Triple(k, n, rank(n)) }.filter { it.third < 3 }
+            .sortedWith(compareBy({ it.third }, { it.second })).take(max).map { it.first }
     }
 
     fun find(name: String, known: List<RlKnown>): RlKnown? = plain(name).let { t -> known.firstOrNull { plain(it.name) == t } }
